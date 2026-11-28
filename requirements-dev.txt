@@ -1,3 +1,8 @@
 -r requirements.txt
 pytest>=8.0
 httpx>=0.27
+# notebooks (e.g. notebooks/low_expression_explorer.ipynb)
+jupyterlab>=4.0
+ipykernel>=6.0
+ipywidgets>=8.0
+matplotlib>=3.8
