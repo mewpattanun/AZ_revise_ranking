@@ -298,6 +298,33 @@ def apply_low_expression_to_protein(
     return out
 
 
+def _source_tpm(signal: pd.DataFrame) -> pd.DataFrame:
+    """Raw TPM per source (tpm_<source> columns of get_rna_consensus)."""
+    return signal[[c for c in signal.columns if c.startswith("tpm_")]]
+
+
+def _rna_line_count(signal: pd.DataFrame) -> int:
+    """Number of cell lines with an RNA value for the gene."""
+    tpm = _source_tpm(signal)
+    return int(tpm.notna().any(axis=1).sum()) if tpm.shape[1] else 0
+
+
+def _is_below_1(categories: pd.DataFrame, ach_id: str) -> bool:
+    """Below 1 TPM in every source for this gene (False if the line has no RNA value)."""
+    return ach_id in categories.index and categories.at[ach_id, "category"] in data_service.OFF_CATEGORIES
+
+
+def _expressed_line_count(signal: pd.DataFrame) -> int | None:
+    """
+    Number of cell lines expressing the gene (highest source >= 1 TPM, the same
+    rule as the categories). None when the gene has no RNA data at all.
+    """
+    tpm = _source_tpm(signal)
+    if tpm.shape[1] == 0 or not tpm.notna().any().any():
+        return None
+    return int((tpm.max(axis=1) >= EXPR_OFF_TPM).sum())
+
+
 def _expression_info(categories: pd.DataFrame, ach_id: str, consensus: pd.Series | None = None) -> dict:
     """Category and raw TPM of one cell line for one gene (shown in the results).
     rna_value = the RNA consensus of the chosen rna_method (robust z, standard z or log2(TPM + 1))."""
@@ -645,9 +672,14 @@ def run_ranking(
     low_expression_mode: str = DEFAULT_LOW_EXPRESSION_MODE,
     rna_method: str = "robust_z",
     notes_out: list[str] | None = None,
+    exclude_below_1_high: bool = False,
 ) -> list[dict]:
     """
     Execute the full ranking pipeline. Returns list of ranked cell line dicts.
+    A HIGH gene that no cell line expresses (all below 1 TPM) is left out of the
+    score, with a note; if it was the only gene there is nothing to rank.
+    exclude_below_1_high: hide cell lines below 1 TPM for any HIGH gene (the
+    website ticks this by default); the number hidden is given in a note.
     rna_method: robust_z (default), standard_z or log2_tpm, see data_service.RNA_METHODS.
     Only the RNA scale changes; protein, weights and the rest of the pipeline are the same.
     notes_out: if given, plain-language notes about the result are appended to
@@ -674,11 +706,46 @@ def run_ranking(
     # Selecting no scoring source (e.g. only "geo") means all of them.
     rna_sources = [s for s in (sources or []) if s in SCORING_SOURCE_NAMES] or SCORING_SOURCE_NAMES
 
+    # 0. A HIGH gene that no cell line expresses (every line below 1 TPM, e.g.
+    #    the olfactory receptor OR2Z1) cannot be ranked: every line would tie.
+    #    Leave it out of the score and say so (AZ request), BEFORE scoring, so a
+    #    search that loses a gene is scored as the smaller search it becomes.
+    #    A gene with no RNA data at all is not "not expressed" (no data != zero).
+    signals = {
+        g["hugo"]: data_service.get_rna_consensus(g["ensembl_id"], rna_sources, method=rna_method)
+        for g in genes
+    }
+    not_expressed = [
+        g for g in genes
+        if g["direction"] == "high" and _expressed_line_count(signals[g["hugo"]]) == 0
+    ]
+    if not_expressed:
+        kept = [g for g in genes if g not in not_expressed]
+        for g in not_expressed:
+            n_lines = _rna_line_count(signals[g["hugo"]])
+            if kept:
+                others = ", ".join(k["hugo"] for k in kept)
+                text = (f"{g['hugo']} (HIGH) is not expressed in any cell line: all {n_lines:,} cell lines "
+                        f"are below {EXPR_OFF_TPM:g} TPM. It was left out of the score, so the ranking "
+                        f"uses {others} only.")
+            else:
+                text = (f"{g['hugo']} is not expressed in any cell line: all {n_lines:,} cell lines are "
+                        f"below {EXPR_OFF_TPM:g} TPM, so there is nothing to rank for {g['hugo']} (HIGH).")
+            if notes_out is not None:
+                notes_out.append(text)
+        genes = kept
+        if not genes:
+            return []
+
+    # Geometric mean needs "higher = better" for every gene, so LOW genes are
+    # inverted (1 - score). Single-gene search and summed RRF keep the old scores.
+    invert_low = len(genes) > 1 and multi_gene_method == "geometric"
+
     for gene in genes:
         ensg = gene["ensembl_id"]
 
         # 1. Expression score from the RNA consensus (only selected RNA sources)
-        signal = data_service.get_rna_consensus(ensg, rna_sources, method=rna_method)
+        signal = signals[gene["hugo"]]
         expr_rrf = score_expression(signal, scoring_method)
         coverage = signal["coverage"].astype(int) if len(signal) >= 2 else pd.Series(dtype=int)
         coverage_per_gene[gene["hugo"]] = coverage
@@ -820,6 +887,8 @@ def run_ranking(
 
     # 7. Apply post-filters
     results = []
+    high_genes = [g["hugo"] for g in genes if g["direction"] == "high"]
+    hidden_below_1: set[str] = set()
     for _, row in final_df.iterrows():
         cl = meta.get(row["ach_id"], {})
 
@@ -851,6 +920,15 @@ def run_ranking(
         # (how this should work for several genes is still to be decided).
         if require_protein and "Protein" not in str(row.get("scenario", "")):
             continue
+
+        # Hide cell lines below 1 TPM for any HIGH gene (website default): a line
+        # that does not express a gene you want HIGH is not a candidate. Lines
+        # without RNA data for the gene are kept (no data != below 1 TPM).
+        if exclude_below_1_high and high_genes:
+            below = [h for h in high_genes if _is_below_1(categories_per_gene[h], row["ach_id"])]
+            if below:
+                hidden_below_1.add(row["ach_id"])
+                continue
 
         # Collect mutations for include mode
         mutations = None
@@ -957,6 +1035,15 @@ def run_ranking(
     results = results[:top_n]
     for r in results:
         r.pop("_tier", None)
+    if notes_out is not None and hidden_below_1:
+        which = high_genes[0] if len(high_genes) == 1 else "at least one HIGH gene (" + ", ".join(high_genes) + ")"
+        n_left = len(candidate_ids)
+        left = (f" Only {n_left:,} cell lines remain." if n_left != 1 else " Only 1 cell line remains.") \
+            if n_left < 20 else ""
+        notes_out.append(
+            f"{len(hidden_below_1):,} cell lines below {EXPR_OFF_TPM:g} TPM for {which} are hidden.{left} "
+            f"Untick \"Hide cell lines below 1 TPM\" to show them."
+        )
     if notes_out is not None and multi_gene_method == "geometric":
         notes_out.extend(low_gene_notes(
             genes, results, candidate_ids, categories_per_gene, desirability, gm_weights,
