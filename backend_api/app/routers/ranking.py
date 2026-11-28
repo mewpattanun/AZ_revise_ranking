@@ -66,6 +66,7 @@ def rank_cell_lines(req: RankRequest):
         low_expression_mode=req.low_expression_mode,
         rna_method=req.rna_method,
         notes_out=notes,
+        exclude_below_1_high=req.exclude_below_1_high,
     )
 
     return RankResponse(
@@ -100,6 +101,7 @@ def rank_cell_lines(req: RankRequest):
                 "detection_tpm": EXPR_DETECTION_TPM,
                 "off_tpm": EXPR_OFF_TPM,
                 "moderate_tpm": EXPR_MODERATE_TPM,
+                "exclude_below_1_high": req.exclude_below_1_high,
             },
             "sources": scoring_sources,
             "assay_type": req.assay_type,
@@ -167,6 +169,7 @@ def sensitivity_analysis(req: RankRequest):
         "assay_type": req.assay_type,
         "multi_gene_method": req.multi_gene_method,
         "low_expression_mode": req.low_expression_mode,
+        "exclude_below_1_high": req.exclude_below_1_high,
     }
 
     # 4. Run sensitivity sweep

@@ -244,6 +244,17 @@ function MethodsContent() {
         The full category is still used for ranking and is included in the CSV export.
       </p>
       <p>
+        <strong>HIGH genes and cell lines below 1 TPM.</strong> A cell line that does not
+        express a gene you want HIGH is not a candidate, so{" "}
+        <strong>Hide cell lines below 1 TPM (HIGH genes)</strong> is ticked by default:
+        lines below 1 TPM in DepMap and HPA for any HIGH gene are left out, and a note says
+        how many. Lines without RNA data for the gene are kept. If <strong>no</strong> cell
+        line expresses a HIGH gene (for example the olfactory receptor OR2Z1, below 1 TPM in
+        every line but one), a note says it is not expressed; when no line at all reaches
+        1 TPM, the gene is left out of the score (or, on its own, there is nothing to rank).
+        Untick the box to see every cell line, as before.
+      </p>
+      <p>
         For a LOW gene the category is applied first, then the score: the lowest number is
         not automatically the best low-expression candidate, because values below 1 TPM are
         mostly noise. With <strong>TPM below 1</strong> (default) the off cell lines come

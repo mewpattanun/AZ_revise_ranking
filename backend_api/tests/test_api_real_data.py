@@ -48,7 +48,7 @@ def test_core_only_with_one_source_returns_results(client):
 
 @pytest.mark.parametrize("genes", [
     [{"hugo": "EGFR", "direction": "low"}],
-    [{"hugo": "IGHD1-14"}],
+    [{"hugo": "IGHD1-14", "direction": "low"}],
     [{"hugo": "ERBB2"}, {"hugo": "EGFR", "direction": "low"}],
 ])
 def test_repeated_requests_give_same_order(client, genes):
@@ -58,19 +58,24 @@ def test_repeated_requests_give_same_order(client, genes):
 
 
 def test_constant_gene_ties_are_ordered_by_ach_id(client):
-    # IGHD1-14 is constant, so every score is exactly tied. (Other genes can
-    # only be checked for repeatability: the API rounds scores to 4 decimals,
-    # so two slightly different scores may look tied.)
-    ids = [r["ach_id"] for r in _rank(client, genes=[{"hugo": "IGHD1-14"}], top_n=100)["results"]]
+    # IGHD1-14 is constant (all zero), so as a LOW gene every score is exactly
+    # tied. (Other genes can only be checked for repeatability: the API rounds
+    # scores to 4 decimals, so two slightly different scores may look tied.)
+    ids = [r["ach_id"] for r in _rank(client, genes=[{"hugo": "IGHD1-14", "direction": "low"}], top_n=100)["results"]]
+    assert len(ids) == 100
     assert ids == sorted(ids)
 
 
 def test_gene_without_variance(client):
-    # IGHD1-14: HPA all zero, no DepMap, no protein -> constant gene, all tied.
+    # IGHD1-14: HPA all zero, no DepMap, no protein -> no cell line expresses it.
+    # HIGH alone: nothing to rank, and the API says so (AZ request).
     alone = _rank(client, genes=[{"hugo": "IGHD1-14"}], top_n=5)
-    assert len(alone["results"]) == 5
+    assert alone["results"] == []
+    assert alone["notes"][0].startswith("IGHD1-14 is not expressed in any cell line")
+    # With another gene: IGHD1-14 is left out of the score, EGFR still ranks.
     paired = _rank(client, genes=[{"hugo": "EGFR"}, {"hugo": "IGHD1-14"}], top_n=5)
     assert len(paired["results"]) == 5
+    assert any("IGHD1-14 (HIGH) is not expressed" in n and "uses EGFR only" in n for n in paired["notes"])
 
 
 def test_evidence_has_per_study_geo_and_no_geo_score(client):
@@ -161,3 +166,27 @@ def test_erbb2_high_esr1_low_pushes_esr1_expressing_lines_below_off_lines(client
     cats = [r["expression"]["ESR1"]["category"] for r in body["results"]]
     assert all(c in OFF for c in cats)                      # 1,370 lines are off, so the top 200 all are
     assert "HCC1954" not in {r["cell_line_name"] for r in body["results"]}
+
+
+# ── HIGH genes and cell lines below 1 TPM (AZ request) ───────
+
+def test_or2z1_high_shows_only_the_line_that_expresses_it(client):
+    # OR2Z1 (olfactory receptor) is below 1 TPM in every cell line but SHP77.
+    body = _rank(client, genes=[{"hugo": "OR2Z1"}], top_n=20, exclude_below_1_high=True)
+    assert [r["cell_line_name"] for r in body["results"]] == ["SHP77"]
+    assert body["notes"][0].startswith("1,543 cell lines below 1 TPM for OR2Z1 are hidden. Only 1 cell line remains.")
+    assert body["query"]["low_expression"]["exclude_below_1_high"] is True
+
+
+def test_or2z1_high_unticked_ranks_shp77_first(client):
+    # Without hiding, every other line is listed, but SHP77 is #1 (it was #787
+    # when the 1-line expressed reference gave every line z = 0).
+    for method in ("robust_z", "standard_z", "log2_tpm"):
+        body = _rank(client, genes=[{"hugo": "OR2Z1"}], top_n=5, rna_method=method)
+        assert body["results"][0]["cell_line_name"] == "SHP77"
+
+
+def test_erbb2_high_hides_its_10_lines_below_1_tpm(client):
+    body = _rank(client, genes=[{"hugo": "ERBB2"}], top_n=200, exclude_below_1_high=True)
+    assert body["notes"][0].startswith("10 cell lines below 1 TPM for ERBB2 are hidden.")
+    assert not any(r["expression"]["ERBB2"]["category"] in ("below_detection", "negligible") for r in body["results"])

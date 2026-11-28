@@ -52,6 +52,11 @@ class RankRequest(BaseModel):
         description="What 'low' means for LOW genes: off = 'TPM below 1', below 1 TPM in every source first (default); "
                     "measurable = 'TPM greater than 1', 1-3 TPM first; score = legacy, sort by score only",
     )
+    exclude_below_1_high: bool = Field(
+        False,
+        description="Hide cell lines below 1 TPM (in every source) for any HIGH gene. The website sends true "
+                    "by default; API calls keep every cell line unless this is set.",
+    )
     rna_method: str = Field(
         "robust_z",
         pattern="^(robust_z|standard_z|log2_tpm)$",
