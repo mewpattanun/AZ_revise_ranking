@@ -113,9 +113,25 @@ def _expressed_reference(tpm: pd.Series, transform: str) -> pd.Series:
     The median and MAD are therefore those of the expressed cell lines. The z-score
     itself is still computed for every cell line from its real value, so the order of
     cell lines is unchanged and the off lines get a z below the expressed ones.
+    (get_rna_consensus falls back to all cell lines when the expressed ones cannot
+    give a scale, see _usable_reference.)
     """
     tpm = tpm.astype(float).clip(lower=0)
     return _prepare(tpm[tpm >= EXPR_OFF_TPM], transform)
+
+
+def _usable_reference(reference: pd.Series, prepared: pd.Series) -> pd.Series:
+    """
+    The expressed reference, unless it has no spread: when some cell lines are
+    expressed but they are just one line, or all the same value, their MAD and SD
+    are 0, so every z became 0 and every cell line tied. Then all cell lines are
+    the reference. Example: OR2Z1 is expressed only in SHP77 (~3 TPM); with this
+    SHP77 ranks first instead of tying with 1,543 lines at 0 TPM.
+    A gene with NO expressed cell line keeps the old behaviour (z = 0 everywhere).
+    """
+    if len(reference) >= 1 and reference.nunique() < 2:
+        return prepared
+    return reference
 
 
 def _robust_z(values: pd.Series, reference: pd.Series | None = None) -> pd.Series:
@@ -214,7 +230,7 @@ def get_rna_consensus(
             zcols[f"z_{name}"] = _prepare(tpm, "log2")
         else:
             prepared = _prepare(tpm, transform)
-            reference = _expressed_reference(tpm, transform)
+            reference = _usable_reference(_expressed_reference(tpm, transform), prepared)
             if method == "standard_z":
                 zcols[f"z_{name}"] = _standard_z(prepared, reference)
             else:

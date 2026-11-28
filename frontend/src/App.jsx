@@ -41,6 +41,9 @@ const DEFAULT_FILTERS = {
   // off_cutoff_tpm is only used by "custom"
   off_method: "fixed",
   off_cutoff_tpm: null,
+  // Hide cell lines below 1 TPM for HIGH genes (AZ request: a line that does
+  // not express a gene you want HIGH is not a candidate). Ticked by default.
+  exclude_below_1_high: true,
   // How each RNA source is put on a common scale: "robust_z" (default) | "standard_z" | "log2_tpm"
   rna_method: "robust_z",
 };
@@ -298,6 +301,7 @@ export default function App() {
               filters={filters}
               onChange={handleFilterChange}
               hasLowGene={genes.some((g) => g.direction === "low")}
+              hasHighGene={genes.some((g) => g.direction === "high")}
             />
           </div>
 
@@ -367,11 +371,27 @@ export default function App() {
             </div>
           )}
 
+          {/* Notes about the result, e.g. a gene no cell line expresses or cell
+              lines hidden below 1 TPM. Also shown when there are no results, so
+              the user sees WHY the list is empty (AZ request). */}
+          {!loading && results && notes.length > 0 && (
+            <div className={styles.resultNotes} role="note">
+              {notes.map((n) => (
+                <p key={n} className={styles.resultNote}>
+                  <span className={styles.resultNoteIcon} aria-hidden="true">ℹ</span>
+                  {n}
+                </p>
+              ))}
+            </div>
+          )}
+
           {/* Empty-state: a search was run but no cell lines matched. */}
           {results && (!displayedResults || displayedResults.length === 0) && !loading && (
             <div className={styles.emptyState}>
               <div className={styles.emptyIcon}>🔍</div>
-              <div className={styles.emptyTitle}>No cell lines match your search criteria</div>
+              <div className={styles.emptyTitle}>
+                {notes.length > 0 ? "No cell lines to show" : "No cell lines match your search criteria"}
+              </div>
               {hasPendingChanges && (
                 <button
                   onClick={handleSearch}
@@ -402,18 +422,6 @@ export default function App() {
                 Search for target genes on the left, set your filters, then click
                 "Find Cell Lines" to rank cell lines by multi-omics expression.
               </p>
-            </div>
-          )}
-
-          {/* Notes about the result (shown only when there are results) */}
-          {!loading && displayedResults?.length > 0 && notes.length > 0 && (
-            <div className={styles.resultNotes} role="note">
-              {notes.map((n) => (
-                <p key={n} className={styles.resultNote}>
-                  <span className={styles.resultNoteIcon} aria-hidden="true">ℹ</span>
-                  {n}
-                </p>
-              ))}
             </div>
           )}
 

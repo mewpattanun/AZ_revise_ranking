@@ -18,7 +18,7 @@ const DATA_SOURCES = [
   { key: "hpa", label: "HPA" },
 ];
 
-export default function FilterPanel({ filters, onChange, hasLowGene = false }) {
+export default function FilterPanel({ filters, onChange, hasLowGene = false, hasHighGene = false }) {
   const [allDiseases, setAllDiseases] = useState([]);
   const [allLineages, setAllLineages] = useState([]);
   const [allSubtypes, setAllSubtypes] = useState([]);
@@ -210,6 +210,20 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false }) {
             <span className={styles.hint}>
               {OFF_METHODS.find((m) => m.key === (filters.off_method || "fixed"))?.hint}
             </span>
+          </div>
+        )}
+
+        {/* Hide cell lines below 1 TPM for HIGH genes (AZ request, ticked by default) */}
+        {hasHighGene && (
+          <div className={styles.checkField}>
+            <label className={styles.checkLabel}>
+              <input
+                type="checkbox"
+                checked={filters.exclude_below_1_high ?? true}
+                onChange={(e) => set("exclude_below_1_high", e.target.checked)}
+              />
+              Hide cell lines below 1 TPM (HIGH genes)
+            </label>
           </div>
         )}
 

@@ -65,6 +65,11 @@ class RankRequest(BaseModel):
         None, ge=1.0, le=100000.0,
         description="Cutoff in TPM for off_method 'custom' (a line below it counts as off); at least 1",
     )
+    exclude_below_1_high: bool = Field(
+        False,
+        description="Hide cell lines below 1 TPM (in every source) for any HIGH gene. The website sends true "
+                    "by default; API calls keep every cell line unless this is set.",
+    )
     rna_method: str = Field(
         "robust_z",
         pattern="^(robust_z|standard_z|log2_tpm)$",

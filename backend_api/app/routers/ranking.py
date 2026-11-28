@@ -68,6 +68,7 @@ def rank_cell_lines(req: RankRequest):
         notes_out=notes,
         off_method=req.off_method,
         off_cutoff_tpm=req.off_cutoff_tpm,
+        exclude_below_1_high=req.exclude_below_1_high,
     )
 
     return RankResponse(
@@ -105,6 +106,7 @@ def rank_cell_lines(req: RankRequest):
                 "off_method": req.off_method,
                 "off_method_label": OFF_METHOD_LABELS[req.off_method],
                 "off_cutoff_tpm": req.off_cutoff_tpm if req.off_method == "custom" else None,
+                "exclude_below_1_high": req.exclude_below_1_high,
             },
             "sources": scoring_sources,
             "assay_type": req.assay_type,
@@ -174,6 +176,7 @@ def sensitivity_analysis(req: RankRequest):
         "low_expression_mode": req.low_expression_mode,
         "off_method": req.off_method,
         "off_cutoff_tpm": req.off_cutoff_tpm,
+        "exclude_below_1_high": req.exclude_below_1_high,
     }
 
     # 4. Run sensitivity sweep

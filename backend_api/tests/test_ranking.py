@@ -108,9 +108,14 @@ def test_multi_gene_ties_are_deterministic(fake_data, direction, multi_gene_meth
 def test_constant_gene_does_not_crash(fake_data):
     flat = {"C": 0.0, "A": 0.0, "B": 0.0}
     fake_data["expression"] = {"fact_expression_depmap": flat, "fact_expression_hpa": flat}
-    results = run_ranking([GENE])
+    # LOW: every line is off, they tie and follow the ach_id order
+    results = run_ranking([{**GENE, "direction": "low"}])
     assert _order(results) == ["A", "B", "C"]
     assert len({r["score"] for r in results}) == 1
+    # HIGH: no cell line expresses it, so there is nothing to rank (AZ request)
+    notes = []
+    assert run_ranking([GENE], notes_out=notes) == []
+    assert notes and notes[0].startswith("G1 is not expressed in any cell line")
 
 
 def test_gene_with_no_data_returns_empty(fake_data):

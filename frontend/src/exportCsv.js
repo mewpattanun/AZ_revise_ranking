@@ -75,6 +75,9 @@ export function exportResultsCsv({ results, genes, filters }) {
     lines.push(`# Exclude miRNA: ${filters.exclude_mirna} > ${filters.mirna_threshold}`);
   }
   if (filters.core_only) lines.push("# Core only: yes");
+  if (genes.some((g) => g.direction === "high")) {
+    lines.push(`# Hide cell lines below 1 TPM (HIGH genes): ${filters.exclude_below_1_high === false ? "no" : "yes"}`);
+  }
   lines.push(`# Top N: ${filters.top_n}`);
   lines.push("#");
 
