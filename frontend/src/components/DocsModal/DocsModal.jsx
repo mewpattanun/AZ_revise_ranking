@@ -251,7 +251,8 @@ function MethodsContent() {
         how many. Lines without RNA data for the gene are kept. If <strong>no</strong> cell
         line expresses a HIGH gene (for example the olfactory receptor OR2Z1, below 1 TPM in
         every line but one), a note says it is not expressed; when no line at all reaches
-        1 TPM, the gene is left out of the score (or, on its own, there is nothing to rank).
+        1 TPM, the gene is left out of the score (or, on its own, there is nothing to rank),
+        unless the RNA weight is 0%, when its protein alone ranks the cell lines.
         Untick the box to see every cell line, as before.
       </p>
       <p>
@@ -294,8 +295,8 @@ function MethodsContent() {
         Cell lines with only RNA or only protein data are scored on whichever
         layer is available, so missing data is not counted as zero. A layer with
         weight 0 is not used: with protein at 100%, cell lines without protein data
-        are left out. The Coverage column shows how much of the weight a cell line
-        has data for (1.00 = RNA and protein).
+        are left out. The detail panel shows the coverage: how much of the weight a
+        cell line has data for (1.00 = RNA and protein).
       </p>
 
       <h4>Step 4: Multi-Gene Combination</h4>

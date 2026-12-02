@@ -711,13 +711,15 @@ def run_ranking(
     #    Leave it out of the score and say so (AZ request), BEFORE scoring, so a
     #    search that loses a gene is scored as the smaller search it becomes.
     #    A gene with no RNA data at all is not "not expressed" (no data != zero).
+    #    With RNA weight 0 the ranking uses protein only, so a gene is never
+    #    left out for its RNA (its protein can still rank the cell lines).
     signals = {
         g["hugo"]: data_service.get_rna_consensus(g["ensembl_id"], rna_sources, method=rna_method)
         for g in genes
     }
     not_expressed = [
         g for g in genes
-        if g["direction"] == "high" and _expressed_line_count(signals[g["hugo"]]) == 0
+        if w_rna > 0 and g["direction"] == "high" and _expressed_line_count(signals[g["hugo"]]) == 0
     ]
     if not_expressed:
         kept = [g for g in genes if g not in not_expressed]
@@ -1042,7 +1044,7 @@ def run_ranking(
             if n_left < 20 else ""
         notes_out.append(
             f"{len(hidden_below_1):,} cell lines below {EXPR_OFF_TPM:g} TPM for {which} are hidden.{left} "
-            f"Untick \"Hide cell lines below 1 TPM\" to show them."
+            f"To show them, untick \"Hide cell lines below 1 TPM\" (API: exclude_below_1_high = false)."
         )
     if notes_out is not None and multi_gene_method == "geometric":
         notes_out.extend(low_gene_notes(
