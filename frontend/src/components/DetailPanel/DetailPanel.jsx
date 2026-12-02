@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect } from "react";
 import { getCellLineEvidence, getSimilarCellLines } from "../../api";
 import styles from "./DetailPanel.module.css";
-import { formatTpm, expressionTooltip, isOff, OFF_FLAG } from "../../expression";
+import { categoryInfo, formatTpm, expressionTooltip } from "../../expression";
 import { methodLabel as rnaMethodLabel } from "../../compareMethods";
 
 export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "robust_z", rnaMethod = "robust_z", maxScore = 0, wRna = 0.7, wProtein = 0.3, mutationMode = "ignore", fusionMode = "ignore", onClose, sensitivity = null }) {
@@ -137,15 +137,13 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                     )}
                     {resultRow?.expression?.[g.hugo] && (() => {
                       const info = resultRow.expression[g.hugo];
+                      const cat = categoryInfo(info.category);
                       return (
                         <div className={styles.geneCardSub} title={expressionTooltip(info)}>
                           Expression: <strong>{formatTpm(info)}</strong>{" "}
-                          {/* "< 1 TPM" flag only when the gene is off (AZ request) */}
-                          {isOff(info) && (
-                            <span className={styles.exprPill} style={{ color: OFF_FLAG.color, background: OFF_FLAG.bg }}>
-                              {OFF_FLAG.label}
-                            </span>
-                          )}
+                          <span className={styles.exprPill} style={{ color: cat.color, background: cat.bg }}>
+                            {cat.label}
+                          </span>
                           {info.sources_disagree && (
                             <span style={{ color: "#856404" }}> ⚠ DepMap and HPA disagree</span>
                           )}
@@ -229,14 +227,6 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
               </div>
 
             </div>
-              {/* P7: rank sensitivity chart — shown only when this cell is
-                  flagged as weight-sensitive in the sensitivity sweep. */}
-              {sensitivity?.sensitive_candidates?.find((c) => c.ach_id === achId) && (
-                <RankSensitivityChart
-                  achId={achId}
-                  sensitivity={sensitivity}
-                />
-              )}
 
             {/* ── Source-Level Scores per gene ── */}
             {genes.map((g) => {
@@ -424,6 +414,17 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                 </div>
               );
             })}
+
+            {/* P7: rank sensitivity chart — shown for every cell, so the
+                weight dependence is always visible (not only when the cell
+                is flagged as sensitive). Placed below the per-gene GEO
+                support cards. */}
+            {sensitivity && (
+              <RankSensitivityChart
+                achId={achId}
+                sensitivity={sensitivity}
+              />
+            )}
 
             {/* ── Mutation detail (only when mutation filter is active) ── */}
             {mutationMode === "include" && data.mutations && data.mutations.length > 0 && (
@@ -659,8 +660,10 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
 /* ── P7: Rank sensitivity chart ──────────────────────────────
    Shows the cell line's rank across all 5 RNA:Protein weight
    settings, so a scientist can see whether the ranking is stable
-   or depends heavily on the weight choice. Rendered only when
-   the cell appears in sensitivity.sensitive_candidates. */
+   or depends heavily on the weight choice. Rendered for every
+   cell, not just the ones flagged as weight-sensitive — for
+   stable cells it visually confirms the ranking does not depend
+   on the weight choice. */
 
 const RANK_CHART_SETTINGS = [
   { key: "rna_only", label: "RNA only" },
@@ -672,16 +675,29 @@ const RANK_CHART_SETTINGS = [
 
 
 function RankSensitivityChart({ achId, sensitivity }) {
-  // Find this cell in the sensitivity candidates
+  // Is this cell flagged as weight-sensitive in the sweep?
   const candidate = sensitivity?.sensitive_candidates?.find(
     (c) => c.ach_id === achId
   );
-  if (!candidate) return null;
 
-  // Build data points from the candidate's rank per setting
+  // Resolve rank per setting. Sensitive cells carry it on the
+  // candidate record directly; for every other cell we read it
+  // from the full rankings_per_setting map so the chart can be
+  // drawn for stable cells too.
+  const ranksPerSetting =
+    candidate?.ranks_per_setting
+    ?? Object.fromEntries(
+         RANK_CHART_SETTINGS.map((s) => {
+           const row = sensitivity?.rankings_per_setting?.[s.key]
+             ?.find((r) => r.ach_id === achId);
+           return [s.key, row ? row.rank : null];
+         })
+       );
+
+  // Build data points for the chart
   const ranks = RANK_CHART_SETTINGS.map((s) => ({
     ...s,
-    rank: candidate.ranks_per_setting?.[s.key] ?? null,
+    rank: ranksPerSetting?.[s.key] ?? null,
   })).filter((p) => p.rank != null);
 
   if (ranks.length < 2) return null;
@@ -743,11 +759,18 @@ function RankSensitivityChart({ achId, sensitivity }) {
         Rank across RNA : Protein weights
       </div>
 
-      {/* Warning text */}
-      <div style={{ fontSize: 11, color: "#c87a00", marginBottom: 8 }}>
-        ⚠ Weight-sensitive — rank changes by up to ±
-        {candidate.max_rank_change} positions
-      </div>
+      {/* Status line: warn if the cell moves, confirm if it does not */}
+      {candidate ? (
+        <div style={{ fontSize: 11, color: "#c87a00", marginBottom: 8 }}>
+          ⚠ Weight-sensitive — rank changes by up to ±
+          {candidate.max_rank_change} positions
+        </div>
+      ) : (
+        <div style={{ fontSize: 11, color: "#2d6a4f", marginBottom: 8 }}>
+          ✓ Stable — rank does not shift materially across the five
+          weight settings
+        </div>
+      )}
 
       {/* SVG chart */}
       <svg width={W} height={H} style={{ display: "block" }}>
