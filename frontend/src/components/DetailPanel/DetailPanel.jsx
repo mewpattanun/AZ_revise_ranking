@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect } from "react";
 import { getCellLineEvidence, getSimilarCellLines } from "../../api";
 import styles from "./DetailPanel.module.css";
-import { categoryInfo, formatTpm, expressionTooltip } from "../../expression";
+import { formatTpm, expressionTooltip, isOff, OFF_FLAG } from "../../expression";
 import { methodLabel as rnaMethodLabel } from "../../compareMethods";
 
 export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "robust_z", rnaMethod = "robust_z", maxScore = 0, wRna = 0.7, wProtein = 0.3, mutationMode = "ignore", fusionMode = "ignore", onClose, sensitivity = null }) {
@@ -137,13 +137,15 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                     )}
                     {resultRow?.expression?.[g.hugo] && (() => {
                       const info = resultRow.expression[g.hugo];
-                      const cat = categoryInfo(info.category);
                       return (
                         <div className={styles.geneCardSub} title={expressionTooltip(info)}>
                           Expression: <strong>{formatTpm(info)}</strong>{" "}
-                          <span className={styles.exprPill} style={{ color: cat.color, background: cat.bg }}>
-                            {cat.label}
-                          </span>
+                          {/* "< 1 TPM" flag only when the gene is off (AZ request) */}
+                          {isOff(info) && (
+                            <span className={styles.exprPill} style={{ color: OFF_FLAG.color, background: OFF_FLAG.bg }}>
+                              {OFF_FLAG.label}
+                            </span>
+                          )}
                           {info.sources_disagree && (
                             <span style={{ color: "#856404" }}> ⚠ DepMap and HPA disagree</span>
                           )}
@@ -680,27 +682,35 @@ function RankSensitivityChart({ achId, sensitivity }) {
     (c) => c.ach_id === achId
   );
 
-  // Resolve rank per setting. Sensitive cells carry it on the
-  // candidate record directly; for every other cell we read it
-  // from the full rankings_per_setting map so the chart can be
-  // drawn for stable cells too.
-  const ranksPerSetting =
-    candidate?.ranks_per_setting
-    ?? Object.fromEntries(
-         RANK_CHART_SETTINGS.map((s) => {
-           const row = sensitivity?.rankings_per_setting?.[s.key]
-             ?.find((r) => r.ach_id === achId);
-           return [s.key, row ? row.rank : null];
-         })
-       );
+  // Rank per setting, read from the full rankings_per_setting map so
+  // the chart can be drawn for every cell. A cell missing from a
+  // setting's list (filtered out, e.g. no protein data under Protein
+  // only) gets rank = list length + 1, the same rule the backend uses
+  // for sensitive_candidates, and is drawn as a hollow "not listed" dot
+  // instead of being dropped (dropping it hid the disappearance).
+  const rankings = sensitivity?.rankings_per_setting;
+  if (!rankings) return null;
+  const defaultKey = sensitivity?.default_setting ?? "70_30";
+  const worstRank = (rankings[defaultKey]?.length ?? 0) + 1;
+  const ranks = RANK_CHART_SETTINGS
+    .filter((s) => Array.isArray(rankings[s.key]))
+    .map((s) => {
+      const row = rankings[s.key].find((r) => r.ach_id === achId);
+      return { ...s, rank: row ? row.rank : worstRank, missing: !row };
+    });
 
-  // Build data points for the chart
-  const ranks = RANK_CHART_SETTINGS.map((s) => ({
-    ...s,
-    rank: ranksPerSetting?.[s.key] ?? null,
-  })).filter((p) => p.rank != null);
+  if (ranks.length < 2 || ranks.every((p) => p.missing)) return null;
 
-  if (ranks.length < 2) return null;
+  // How far the rank moves. The sweep only checks cells in the default
+  // top `max_default_rank` (50) for "weight-sensitive", so a cell below
+  // that is never flagged even when it moves a lot: judge it here from
+  // the same numbers, and never call it Stable when it moves.
+  const minChange = sensitivity?.min_rank_change ?? 10;
+  const maxDefaultRank = sensitivity?.max_default_rank ?? 50;
+  const rankValues = ranks.map((p) => p.rank);
+  const maxChange = candidate?.max_rank_change
+    ?? Math.max(...rankValues) - Math.min(...rankValues);
+  const movesALot = !candidate && maxChange >= minChange;
 
   // ── SVG canvas dimensions ──
   const W = 420;
@@ -727,6 +737,7 @@ function RankSensitivityChart({ achId, sensitivity }) {
     y: yScale(r.rank),
     rank: r.rank,
     label: r.label,
+    missing: r.missing,
     isDefault: r.key === sensitivity?.default_setting,
   }));
 
@@ -765,10 +776,15 @@ function RankSensitivityChart({ achId, sensitivity }) {
           ⚠ Weight-sensitive — rank changes by up to ±
           {candidate.max_rank_change} positions
         </div>
+      ) : movesALot ? (
+        <div style={{ fontSize: 11, color: "#c87a00", marginBottom: 8 }}>
+          ⚠ Rank changes by up to ±{maxChange} positions (not flagged as
+          weight-sensitive because only the top {maxDefaultRank} are checked)
+        </div>
       ) : (
         <div style={{ fontSize: 11, color: "#2d6a4f", marginBottom: 8 }}>
-          ✓ Stable — rank does not shift materially across the five
-          weight settings
+          ✓ Stable — rank changes by at most ±{maxChange} positions across
+          the five weight settings
         </div>
       )}
 
@@ -806,8 +822,8 @@ function RankSensitivityChart({ achId, sensitivity }) {
               cx={p.x}
               cy={p.y}
               r={p.isDefault ? 6 : 4}
-              fill={p.isDefault ? "#f0b429" : "#1a2a3a"}
-              stroke="#fff"
+              fill={p.missing ? "#fff" : p.isDefault ? "#f0b429" : "#1a2a3a"}
+              stroke={p.missing ? "#1a2a3a" : "#fff"}
               strokeWidth="2"
             />
             <text
@@ -818,7 +834,7 @@ function RankSensitivityChart({ achId, sensitivity }) {
               fontWeight="700"
               fill={p.isDefault ? "#c87a00" : "#1a2a3a"}
             >
-              #{p.rank}
+              {p.missing ? "not listed" : `#${p.rank}`}
             </text>
             <text
               x={p.x}
@@ -837,6 +853,12 @@ function RankSensitivityChart({ achId, sensitivity }) {
       <div style={{ fontSize: 11, color: "#888", marginTop: 4 }}>
         <span style={{ color: "#f0b429", fontWeight: 700 }}>●</span>{" "}
         default (70:30)
+        {points.some((p) => p.missing) && (
+          <>
+            {" · "}○ not listed: the cell line is not in that setting's
+            results (drawn below the last rank)
+          </>
+        )}
       </div>
     </div>
   );

@@ -97,6 +97,10 @@ def compute_sensitivity(
             min_change=SENSITIVE_MIN_RANK_CHANGE,
             top_n=SENSITIVE_MAX_DEFAULT_RANK,
         ),
+        # The rules behind sensitive_candidates, so the UI can judge cells
+        # outside the checked window the same way (it must not call them Stable).
+        "min_rank_change": SENSITIVE_MIN_RANK_CHANGE,
+        "max_default_rank": SENSITIVE_MAX_DEFAULT_RANK,
     }
 
 

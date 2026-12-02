@@ -52,6 +52,19 @@ def test_not_expressed_high_gene_is_left_out_of_a_multi_gene_score(fake_data):
     assert notes[0].startswith("G1 (HIGH) is not expressed in any cell line") and notes[0].endswith("uses G2 only.")
 
 
+def test_not_expressed_high_gene_still_ranks_on_protein_when_rna_weight_is_0(fake_data):
+    # RNA 0% / Protein 100%: the RNA is not used, so a gene with no RNA above
+    # 1 TPM is not left out; its protein ranks the cell lines.
+    _set(fake_data, "ENSG_G1", NOT_EXPRESSED)
+    fake_data["protein"] = {"A": 10.0, "B": 50.0, "C": 30.0}
+    notes = []
+    results = run_ranking([HIGH], w_rna=0.0, w_protein=1.0, notes_out=notes)
+    assert _order(results) == ["B", "C", "A"]
+    assert not any("not expressed" in n for n in notes)
+    # With RNA in the score the gene is still left out (AZ request)
+    assert run_ranking([HIGH], w_rna=0.7, w_protein=0.3) == []
+
+
 def test_search_left_with_one_low_gene_is_scored_as_a_single_low_search(fake_data):
     # HIGH G1 (not expressed) + LOW G2 becomes "LOW G2" alone, including the
     # single-gene way a LOW score is used (not the inverted multi-gene score).
@@ -85,7 +98,7 @@ def test_hide_below_1_removes_lines_below_1_tpm_for_a_high_gene(fake_data):
     notes = []
     assert _order(run_ranking([HIGH], exclude_below_1_high=True, notes_out=notes)) == ["A", "B"]
     assert notes == ['2 cell lines below 1 TPM for G1 are hidden. Only 2 cell lines remain. '
-                     'Untick "Hide cell lines below 1 TPM" to show them.']
+                     'To show them, untick "Hide cell lines below 1 TPM" (API: exclude_below_1_high = false).']
 
 
 def test_hide_below_1_is_off_by_default_in_the_api(fake_data):
