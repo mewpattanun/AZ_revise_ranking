@@ -18,7 +18,6 @@ Researchers specify target genes with desired expression directions, and the sys
 - **Cosine similarity**: find the five most similar cell lines by expression profile
 - **Side-by-side comparison** of selected cell lines across all data sources
 - **CSV export** of ranked results with full query metadata
-- **LLM-powered chatbot**: (GPT-4o-mini) for in-app data questions
 - **In-app documentation**: covering usage, data sources, methodology, and project information
 
 ---
@@ -55,7 +54,7 @@ python -m pytest backend_api/tests
 
 ## Development status
 
-Scope so far: gene + direction only. The mutation, fusion, MSI/CIN, metabolite and miRNA filters, similarity and chatbot were not touched.
+Scope so far: gene + direction only. The mutation, fusion, MSI/CIN, metabolite and miRNA filters and similarity were not touched.
 
 | # | Priority from advisor feedback | Status |
 |---|---|---|
@@ -94,17 +93,14 @@ celllinefinder/
 │   │   │   ├── genes.py       # /api/genes — autocomplete, symbol resolution
 │   │   │   ├── ranking.py     # /api/rank — main ranking endpoint
 │   │   │   ├── celllines.py   # /api/celllines — detail, similarity, compare
-│   │   │   ├── filters.py     # /api/filters — disease/lineage/subtype values
-│   │   │   └── chat.py        # /api/chat — LLM chatbot endpoint
+│   │   │   └── filters.py     # /api/filters — disease/lineage/subtype values
 │   │   └── services/
 │   │       ├── ranking_service.py     # robust z scoring, geometric mean for several genes, legacy RRF
 │   │       ├── data_service.py        # SQL queries via DuckDB
 │   │       ├── similarity_service.py  # Cosine similarity across expression profiles
 │   │       ├── q6_lineage_scorer.py   # Tissue-match soft boost scoring
 │   │       ├── q7_assay_profiles.py   # Assay compatibility profiles
-│   │       ├── q7_warning_checker.py  # Assay compatibility warning logic
-│   │       ├── chat_service.py        # OpenAI function-calling loop
-│   │       └── chat_tools.py          # Tool definitions for chatbot
+│   │       └── q7_warning_checker.py  # Assay compatibility warning logic
 │   └── .env                   # Environment variables (API keys — not committed)
 ├── frontend/                  # React + Vite SPA
 │   ├── src/
@@ -117,7 +113,6 @@ celllinefinder/
 │   │       ├── ResultsTable/  # Ranked results with adaptive columns
 │   │       ├── DetailPanel/   # Slide-in per-cell-line evidence breakdown
 │   │       ├── CompareView/   # Side-by-side comparison modal
-│   │       ├── ChatWidget/    # LLM chatbot floating widget
 │   │       └── DocsModal/     # In-app documentation (4 tabs)
 │   └── dist/                  # Production build output
 ├── data_prepare/              # Data pipeline
@@ -193,7 +188,6 @@ pip install -r ../requirements.txt
 Create a `.env` file in `backend_api/`:
 
 ```env
-OPENAI_API_KEY=your-openai-api-key   # Required for the chatbot feature
 # CLF_DATA_DIR=/custom/path          # Optional: override default data directory
 # CLF_PORT=8000                      # Optional: override default port
 ```
@@ -283,7 +277,6 @@ See `docs/deploy_ec2.md` for the full step-by-step deployment guide.
 | GET | `/api/filters/lineages` | Available lineage values |
 | GET | `/api/filters/subtypes` | Available subtype values |
 | GET | `/api/filters/disease-lineage-mapping` | Valid disease–lineage pairs |
-| POST | `/api/chat` | LLM chatbot |
 
 ---
 
