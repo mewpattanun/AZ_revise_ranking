@@ -4,7 +4,6 @@ import FilterPanel from "./components/FilterPanel/FilterPanel.jsx";
 import ResultsTable from "./components/ResultsTable/ResultsTable.jsx";
 import DetailPanel from "./components/DetailPanel/DetailPanel.jsx";
 import CompareView from "./components/CompareView/CompareView.jsx";
-import ChatWidget from "./components/ChatWidget/ChatWidget.jsx";
 import DocsModal from "./components/DocsModal/DocsModal.jsx";
 import MethodCompare from "./components/MethodCompare/MethodCompare.jsx";
 import { RNA_METHODS, methodLabel as rnaMethodLabel } from "./compareMethods";
@@ -480,8 +479,6 @@ export default function App() {
         />
       )}
 
-      {/* Chat widget */}
-      <ChatWidget />
     </div>
   );
 }
