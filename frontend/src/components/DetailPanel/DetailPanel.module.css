@@ -167,7 +167,8 @@
 .geneCardHeader {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 6px;
   margin-bottom: 6px;
 }
 
@@ -177,11 +178,27 @@
   color: #555;
 }
 
+/* HIGH/LOW badge with the gene's percentile under it */
+.dirBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
 .dirBadge {
   font-size: 10px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 10px;
+  white-space: nowrap;   /* keep the arrow on the same line as HIGH / LOW */
+}
+
+.dirPct {
+  font-size: 10px;
+  color: #777;
+  white-space: nowrap;
 }
 
 .dirHigh {
@@ -302,6 +319,15 @@
   color: #999;
   padding-bottom: 2px;
   border-bottom: 1px solid #e8e4dd;
+}
+
+.extLink {
+  color: #1a6fb5;
+  text-decoration: none;
+}
+
+.extLink:hover {
+  text-decoration: underline;
 }
 
 .geoStudy {
@@ -617,4 +643,17 @@
   .subtitle {
     display: none;
   }
+}
+
+/* Protein Detection card: one block per gene */
+.proteinGene + .proteinGene {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #eee;
+}
+
+.proteinGeneName {
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
 }

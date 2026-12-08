@@ -2,6 +2,7 @@ import { Fragment, useState, useEffect } from "react";
 import { getCellLineEvidence, getSimilarCellLines } from "../../api";
 import styles from "./DetailPanel.module.css";
 import { formatTpm, expressionTooltip, isOff, OFF_FLAG } from "../../expression";
+import { cellosaurusUrl, geoUrl } from "../../links";
 import { methodLabel as rnaMethodLabel } from "../../compareMethods";
 
 export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "robust_z", rnaMethod = "robust_z", maxScore = 0, wRna = 0.7, wProtein = 0.3, mutationMode = "ignore", fusionMode = "ignore", onClose, sensitivity = null }) {
@@ -41,6 +42,7 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
   if (!achId) return null;
 
   const score = resultRow?.score;
+  const cvclId = data?.cvcl_id || resultRow?.cvcl_id || null;
   const scenario = resultRow?.scenario;
 
   // Colour the score using RAW score value (same thresholds as the results table).
@@ -79,6 +81,20 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
               {data?.lineage && ` · ${data.lineage}`}
               {data?.sex && ` · ${data.sex}`}
               {data?.growth_pattern && ` · ${data.growth_pattern}`}
+              {cvclId && (
+                <>
+                  {" · "}
+                  <a
+                    className={styles.extLink}
+                    href={cellosaurusUrl(cvclId)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open this cell line in Cellosaurus"
+                  >
+                    Cellosaurus {cvclId} ↗
+                  </a>
+                </>
+              )}
             </span>
           </div>
           <div className={styles.headerRight}>
@@ -117,15 +133,28 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                 if (!gd) return null;
                 const dirLabel = gd.direction === "high" ? "HIGH ↑" : "LOW ↓";
                 const dirClass = gd.direction === "high" ? styles.dirHigh : styles.dirLow;
+                // Where this line sits among all lines with RNA data (AZ feedback:
+                // HIGH ~ over the 75th percentile, LOW ~ below the 25th)
+                const pct = gd.rna_consensus?.percentile;
                 return (
                   <div key={g.hugo} className={styles.geneCard}>
                     <div className={styles.geneCardHeader}>
                       <span className={styles.geneCardLabel}>
                         {g.hugo} Expression
                       </span>
-                      <span className={`${styles.dirBadge} ${dirClass}`}>
-                        {dirLabel}
-                      </span>
+                      <div className={styles.dirBlock}>
+                        <span className={`${styles.dirBadge} ${dirClass}`}>
+                          {dirLabel}
+                        </span>
+                        {pct != null && (
+                          <span
+                            className={styles.dirPct}
+                            title={`Expressed more than in ${pct}% of the ${gd.rna_consensus.n_cell_lines?.toLocaleString()} cell lines with RNA data for ${g.hugo}`}
+                          >
+                            {ordinal(pct)} percentile
+                          </span>
+                        )}
+                      </div>
                     </div>
                     {perGeneScores[g.hugo] != null && (
                       <div className={styles.geneCardScore}>
@@ -194,38 +223,49 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                 );
               })}
 
-              {/* Protein summary card — always shown */}
+              {/* Protein summary card — always shown. One line per gene, each with
+                  its own protein (AZ feedback: TAL1 + TAL2 showed TAL1's protein twice). */}
               <div className={styles.geneCard}>
                 <div className={styles.geneCardHeader}>
                   <span className={styles.geneCardLabel}>Protein Detection</span>
                 </div>
-                {data.protein ? (
-                  <>
-                    <div className={styles.geneCardRank}>
-                      Rank #{data.protein.z_rank}{" "}
-                      <span className={styles.rankTotal}>/ {data.protein.total?.toLocaleString()}</span>
+                {genes.map((g) => {
+                  const p = data.genes?.[g.hugo]?.protein;
+                  const low = g.direction === "low";
+                  return p ? (
+                    <div key={g.hugo} className={styles.proteinGene}>
+                      <div className={styles.geneCardRank}>
+                        {genes.length > 1 && <span className={styles.proteinGeneName}>{g.hugo} </span>}
+                        Rank #{p.z_rank}{" "}
+                        <span className={styles.rankTotal}>/ {p.total?.toLocaleString()}</span>
+                      </div>
+                      <div className={styles.geneCardSub}>
+                        {g.hugo}: Intensity {p.intensity} · Gygi proteomics
+                        {low && " · rank #1 = lowest"}
+                      </div>
+                      <div className={`${styles.geneCardSub} ${low ? "" : styles.proteinConfirm}`}>
+                        {low ? "Detected at protein level" : "Confirmed at protein level ✓"}
+                      </div>
                     </div>
-                    <div className={styles.geneCardSub}>
-                      {genes[0]?.hugo}: Intensity {data.protein.intensity} · Gygi proteomics
+                  ) : (
+                    <div key={g.hugo} className={styles.proteinGene}>
+                      <div className={styles.geneCardRank}>
+                        {genes.length > 1 && <span className={styles.proteinGeneName}>{g.hugo} </span>}
+                        No protein value
+                      </div>
+                      <div className={styles.geneCardSub}>
+                        {/* Either the cell line is not in the Gygi study, or it is but this
+                            protein was not detected (e.g. ESR1: no value in any of the 375). */}
+                        {g.hugo}: no protein value in Gygi proteomics
+                      </div>
                     </div>
-                    <div className={`${styles.geneCardSub} ${styles.proteinConfirm}`}>
-                      Confirmed at protein level ✓
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className={styles.geneCardRank}>No protein value</div>
-                    <div className={styles.geneCardSub}>
-                      {/* Either the cell line is not in the Gygi study, or it is but this
-                          protein was not detected (e.g. ESR1: no value in any of the 375). */}
-                      {genes[0]?.hugo}: no protein value in Gygi proteomics
-                      <br />
-                      <span style={{ color: "#999", fontSize: "11px" }}>
-                        "No value" ≠ "measured as zero" — no information available
-                      </span>
-                    </div>
-                  </>
-                )}
+                  );
+                })}
+                <div className={styles.geneCardSub}>
+                  <span style={{ color: "#999", fontSize: "11px" }}>
+                    "No value" ≠ "measured as zero" — no information available
+                  </span>
+                </div>
               </div>
 
             </div>
@@ -295,20 +335,20 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                       );
                     })}
 
-                    {/* Protein source card — always shown */}
+                    {/* Protein source card — always shown, with THIS gene's protein */}
                     <div className={styles.sourceCard}>
                       <h5 className={styles.sourceTitle}>Protein (Gygi)</h5>
-                      {data.protein ? (
+                      {gd.protein ? (
                         <>
                           <div className={styles.sourceRow}>
                             <span>Intensity</span>
-                            <span className={styles.val}>{data.protein.intensity}</span>
+                            <span className={styles.val}>{gd.protein.intensity}</span>
                           </div>
-                          {scoringMethod === "robust_z" && data.protein.robust_z != null && (
+                          {scoringMethod === "robust_z" && gd.protein.robust_z != null && (
                             <div className={styles.sourceRow}>
                               <span>Robust Z</span>
                               <span className={styles.val}>
-                                {data.protein.robust_z > 0 ? "+" : ""}{data.protein.robust_z}
+                                {gd.protein.robust_z > 0 ? "+" : ""}{gd.protein.robust_z}
                               </span>
                             </div>
                           )}
@@ -316,29 +356,29 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                             <div className={styles.sourceRow}>
                               <span>Z-Score</span>
                               <span className={styles.val}>
-                                {data.protein.z_score > 0 ? "+" : ""}{data.protein.z_score}
+                                {gd.protein.z_score > 0 ? "+" : ""}{gd.protein.z_score}
                               </span>
                             </div>
                           )}
                           {(scoringMethod === "rrf" || scoringMethod === "percentile") && (
                             <div className={styles.sourceRow}>
                               <span>Percentile</span>
-                              <span className={styles.val}>{data.protein.percentile}%</span>
+                              <span className={styles.val}>{gd.protein.percentile}%</span>
                             </div>
                           )}
                           {(scoringMethod === "rrf" || scoringMethod === "zscore") && (
                             <div className={styles.sourceRow}>
                               <span>Z-Score Rank</span>
-                              <span className={styles.val}>#{data.protein.z_rank}</span>
+                              <span className={styles.val}>#{gd.protein.z_rank}</span>
                             </div>
                           )}
                           {(scoringMethod === "rrf" || scoringMethod === "percentile") && (
                             <div className={styles.sourceRow}>
                               <span>Percentile Rank</span>
-                              <span className={styles.val}>#{data.protein.pct_rank}</span>
+                              <span className={styles.val}>#{gd.protein.pct_rank}</span>
                             </div>
                           )}
-                          {scoringMethod === "robust_z" && data.protein.mad_zero && (
+                          {scoringMethod === "robust_z" && gd.protein.mad_zero && (
                             <div className={styles.sourceRow} style={{ color: "#856404" }}>
                               <span>⚠ MAD = 0: SD used for the z-score</span>
                             </div>
@@ -394,7 +434,15 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                                 : { mark: "~", label: "Neutral", color: "#856404" };
                               return (
                                 <Fragment key={s.gse_id}>
-                                  <span className={styles.geoStudy}>{s.gse_id}</span>
+                                  <a
+                                    className={`${styles.geoStudy} ${styles.extLink}`}
+                                    href={geoUrl(s.gse_id)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Open ${s.gse_id} in NCBI GEO`}
+                                  >
+                                    {s.gse_id} ↗
+                                  </a>
                                   <span className={styles.geoNum}>{s.n_samples}</span>
                                   <span className={`${styles.geoNum} ${styles.val}`}>
                                     {s.z > 0 ? "+" : ""}{s.z}
@@ -619,7 +667,7 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                 {scoringMethod === "percentile" && (
                   <>Expression ranked via <code>Percentile</code> only on a single RNA consensus (robust z, DepMap + HPA), combined with <code>Reciprocal Rank Fusion</code> (k=60).</>
                 )}
-                {data.protein && (
+                {data.data_coverage?.has_protein && (
                   <>
                     {scoringMethod === "robust_z"
                       ? " Protein is scored the same way, from the size of its own robust z, "
@@ -862,4 +910,12 @@ function RankSensitivityChart({ achId, sensitivity }) {
       </div>
     </div>
   );
+}
+
+// 98.6 -> "98.6th", 3.2 -> "3.2th", 1 -> "1st", 22 -> "22nd", 13 -> "13th"
+function ordinal(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n)) return `${value}th`;   // decimals: always "th"
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  return `${value}${suffix}`;
 }

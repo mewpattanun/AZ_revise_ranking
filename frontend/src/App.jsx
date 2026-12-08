@@ -1,12 +1,11 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import SearchBar from "./components/SearchBar/SearchBar.jsx";
 import FilterPanel from "./components/FilterPanel/FilterPanel.jsx";
 import ResultsTable from "./components/ResultsTable/ResultsTable.jsx";
 import DetailPanel from "./components/DetailPanel/DetailPanel.jsx";
 import CompareView from "./components/CompareView/CompareView.jsx";
 import DocsModal from "./components/DocsModal/DocsModal.jsx";
-import MethodCompare from "./components/MethodCompare/MethodCompare.jsx";
-import { RNA_METHODS, methodLabel as rnaMethodLabel } from "./compareMethods";
+import { methodLabel as rnaMethodLabel } from "./compareMethods";
 import SensitivityModal from "./components/SensitivityModal/SensitivityModal.jsx";
 import { rankCellLines, getSensitivity } from "./api";
 import { exportResultsCsv } from "./exportCsv";
@@ -23,23 +22,17 @@ const DEFAULT_FILTERS = {
   lineage_filter: null,
   subtype_filter: null,
   filter_mode: "filter",  // "filter" = hard exclude, "boost" = Q6 soft boost
-  core_only: false,
   require_protein: false,
   top_n: 20,
   sources: ["depmap", "hpa"],
-  assay_type: null,
-  msi_max: null,
-  cin_max: null,
-  exclude_metabolite: null,
-  metabolite_threshold: null,
-  exclude_mirna: null,
-  mirna_threshold: null,
   // What "low" means for LOW genes (AZ priority 5): "off" | "measurable"
   low_expression_mode: "off",
-  // Hide cell lines below 1 TPM for HIGH genes (AZ request: a line that does
-  // not express a gene you want HIGH is not a candidate). Ticked by default.
+  // Hard filter (AZ request): cell lines below 1 TPM for a HIGH gene are left
+  // out, since a line that does not express a gene you want HIGH is not a
+  // candidate. Always on; there is no tick box any more.
   exclude_below_1_high: true,
-  // How each RNA source is put on a common scale: "robust_z" (default) | "standard_z" | "log2_tpm"
+  // RNA scale: robust z only (AZ feedback, Dec 2026). The API still accepts
+  // standard_z and log2_tpm, but the website no longer offers them.
   rna_method: "robust_z",
 };
 
@@ -71,7 +64,6 @@ export default function App() {
   const [selected, setSelected] = useState([]);
   const [detailId, setDetailId] = useState(null);
   const [showCompare, setShowCompare] = useState(false);
-  const [methodCompareQuery, setMethodCompareQuery] = useState(null); // query shown in the RNA method comparison
   const [docsTab, setDocsTab] = useState(null); // null = closed, "docs" | "sources" | "methods" | "about"
   const [showSensitivity, setShowSensitivity] = useState(false);
 
@@ -79,6 +71,20 @@ export default function App() {
   const addGene = useCallback((gene) => {
     setGenes((prev) => [...prev, gene]);
   }, []);
+
+  // Mutation/fusion filters are for single-gene searches only (AZ feedback,
+  // Dec 2026: with several genes they are confusing). The panel hides them
+  // when there are 2+ genes; reset them too, so a hidden filter never changes
+  // the results.
+  const multiGene = genes.length > 1;
+  useEffect(() => {
+    if (!multiGene) return;
+    setFilters((f) =>
+      f.mutation_mode === "ignore" && f.fusion_mode === "ignore"
+        ? f
+        : { ...f, mutation_mode: "ignore", fusion_mode: "ignore", driver_only: false }
+    );
+  }, [multiGene]);
 
   const removeGene = useCallback((hugo) => {
     setGenes((prev) => prev.filter((g) => g.hugo !== hugo));
@@ -110,17 +116,14 @@ export default function App() {
       target_lineage: isBoost ? filters.lineage_filter : null,
       target_subtype: isBoost ? filters.subtype_filter : null,
       q6_boost_enabled: isBoost,
+      // Mutation/fusion filters only apply to single-gene searches
+      mutation_mode: multiGene ? "ignore" : filters.mutation_mode,
+      fusion_mode: multiGene ? "ignore" : filters.fusion_mode,
     };
     // frontend-only fields, don't send them
     delete apiParams.filter_mode;
     delete apiParams.driver_only;
     return apiParams;
-  }
-
-  /* Rank the same query with the three RNA methods and show them side by side */
-  function openMethodCompare() {
-    if (genes.length === 0) return;
-    setMethodCompareQuery({ genes, params: buildApiParams() });
   }
 
   /* Run ranking */
@@ -182,13 +185,13 @@ export default function App() {
   const displayedResults = useMemo(() => {
     if (!results) return null;
     const shouldFilter =
-      filters.mutation_mode === "include" && filters.driver_only;
+      lastSearchedFilters?.mutation_mode === "include" && filters.driver_only;
     if (!shouldFilter) return results;
     const filtered = results.filter(
       (r) => Array.isArray(r.mutations) && r.mutations.some((m) => m.is_driver)
     );
     return filtered.map((r, i) => ({ ...r, rank: i + 1 }));
-  }, [results, filters.mutation_mode, filters.driver_only]);
+  }, [results, lastSearchedFilters, filters.driver_only]);
 
   /* Highest score in the current results — used so the detail panel can colour
      its score with the same ratio-based thresholds as the results table. */
@@ -200,6 +203,13 @@ export default function App() {
   /* Detect pending changes: filters (or gene list) differ from the last search.
      driver_only is excluded because it filters live on the frontend and doesn't
      need a re-search. */
+  // What the shown results were ranked with: the last search, not the sidebar as
+  // edited since (driver_only is live, so it comes from the sidebar).
+  const shownGenes = lastSearchedGenes || genes;
+  const shownFilters = lastSearchedFilters
+    ? { ...lastSearchedFilters, driver_only: filters.driver_only }
+    : filters;
+
   const hasPendingChanges = useMemo(() => {
     if (!results || !lastSearchedFilters) return false;
     const stripDriverOnly = (f) => {
@@ -230,7 +240,7 @@ export default function App() {
             }
           >
             {/* Commit hash and build date are in the tooltip (hover) */}
-            {VERSION_LABEL} · Bristol × AstraZeneca
+            {VERSION_LABEL}
           </span>
         </div>
         <div className={styles.headerRight}>
@@ -258,40 +268,11 @@ export default function App() {
           </div>
 
           <div className={styles.sidebarSection}>
-            <h2 className={styles.sidebarTitle}>RNA Normalisation</h2>
-            <div className={styles.methodToggle}>
-              {RNA_METHODS.map((m) => (
-                <button
-                  key={m.value}
-                  className={`${styles.methodBtn} ${filters.rna_method === m.value ? styles.methodActive : ""}`}
-                  onClick={() => handleFilterChange({ ...filters, rna_method: m.value })}
-                >
-                  {m.short}
-                </button>
-              ))}
-            </div>
-            <p className={styles.methodHint}>
-              How each RNA source (DepMap, HPA) is put on a common scale before the two are averaged.
-              <b> Robust z</b> = (x - median) / (1.4826 x MAD), the default.
-              <b> Standard z</b> = (x - mean) / SD.
-              <b> log2 TPM</b> = log2(TPM + 1), no z-score.
-              Both z-scores take their reference from cell lines at or above 1 TPM only.
-            </p>
-            <button
-              className={styles.compareBtn}
-              onClick={openMethodCompare}
-              disabled={genes.length === 0}
-            >
-              Compare the 3 methods
-            </button>
-          </div>
-
-          <div className={styles.sidebarSection}>
             <FilterPanel
               filters={filters}
               onChange={handleFilterChange}
               hasLowGene={genes.some((g) => g.direction === "low")}
-              hasHighGene={genes.some((g) => g.direction === "high")}
+              multiGene={multiGene}
             />
           </div>
 
@@ -335,7 +316,7 @@ export default function App() {
                   {loading ? "Refreshing..." : "↻ Refresh"}
                 </button>
                 <button
-                  onClick={() => exportResultsCsv({ results: displayedResults, genes, filters })}
+                  onClick={() => exportResultsCsv({ results: displayedResults, genes: shownGenes, filters: shownFilters })}
                   style={{
                     padding: "6px 14px",
                     fontSize: "13px",
@@ -361,8 +342,8 @@ export default function App() {
             </div>
           )}
 
-          {/* Notes about the result, e.g. a gene no cell line expresses or cell
-              lines hidden below 1 TPM. Also shown when there are no results, so
+          {/* Notes about the result, e.g. a gene no cell line expresses or a LOW
+              gene below 1 TPM in every line shown. Also shown when there are no results, so
               the user sees WHY the list is empty (AZ request). */}
           {!loading && results && notes.length > 0 && (
             <div className={styles.resultNotes} role="note">
@@ -416,7 +397,7 @@ export default function App() {
           )}
 
           <ResultsTable
-            results={results} 
+            results={displayedResults}
             loading={loading}
             sensitivity={sensitivity}
             sensitivityLoading={sensitivityLoading}
@@ -424,10 +405,9 @@ export default function App() {
             onToggleSelect={handleToggleSelect}
             onSelectAll={handleSelectAll}
             onRowClick={setDetailId}
-            mutationMode={filters.mutation_mode}
-            fusionMode={filters.fusion_mode}
-            assayType={filters.assay_type}
-            boostMode={filters.filter_mode === "boost"}
+            mutationMode={shownFilters.mutation_mode}
+            fusionMode={shownFilters.fusion_mode}
+            boostMode={shownFilters.filter_mode === "boost"}
           />
         </main>
       </div>
@@ -436,14 +416,14 @@ export default function App() {
       {detailId && (
         <DetailPanel
           achId={detailId}
-          genes={genes}
+          genes={shownGenes}
           resultRow={displayedResults?.find((r) => r.ach_id === detailId)}
           maxScore={maxScore}
           rnaMethod={lastSearchedFilters?.rna_method || "robust_z"}
-          wRna={filters.w_rna}
-          wProtein={filters.w_protein}
-          mutationMode={filters.mutation_mode}
-          fusionMode={filters.fusion_mode}
+          wRna={shownFilters.w_rna}
+          wProtein={shownFilters.w_protein}
+          mutationMode={shownFilters.mutation_mode}
+          fusionMode={shownFilters.fusion_mode}
           onClose={() => setDetailId(null)}
           sensitivity={sensitivity}
         />
@@ -455,15 +435,6 @@ export default function App() {
           achIds={selected}
           genes={genes}
           onClose={() => setShowCompare(false)}
-        />
-      )}
-
-      {/* RNA method comparison modal */}
-      {methodCompareQuery && (
-        <MethodCompare
-          genes={methodCompareQuery.genes}
-          params={methodCompareQuery.params}
-          onClose={() => setMethodCompareQuery(null)}
         />
       )}
 

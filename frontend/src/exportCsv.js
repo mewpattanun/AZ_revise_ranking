@@ -4,7 +4,7 @@
  * The CSV includes:
  *  - A metadata header block with the query parameters (genes, filters, weights, date)
  *  - A data table with all columns from the results, including conditional columns
- *    (mutations, fusions, assay, tissue match) when relevant filters were active.
+ *    (mutations, fusions, tissue match) when relevant filters were active.
  */
 
 import { categoryInfo } from "./expression";
@@ -42,7 +42,7 @@ export function exportResultsCsv({ results, genes, filters }) {
   );
   lines.push(`# RNA weight: ${filters.w_rna}  Protein weight: ${filters.w_protein}`);
   lines.push(`# Sources: ${(filters.sources || ["depmap", "hpa"]).join(", ")}`);
-  lines.push(`# RNA normalisation: ${filters.rna_method || "robust_z"}`);
+  lines.push("# RNA normalisation: robust z");
 
   if (filters.disease_filter) lines.push(`# Disease filter: ${filters.disease_filter}`);
   if (filters.lineage_filter) lines.push(`# Lineage filter: ${filters.lineage_filter}`);
@@ -61,18 +61,8 @@ export function exportResultsCsv({ results, genes, filters }) {
   }
   lines.push(`# Mutation filter: ${filters.mutation_mode}`);
   lines.push(`# Fusion filter: ${filters.fusion_mode}`);
-  if (filters.assay_type) lines.push(`# Assay type: ${filters.assay_type}`);
-  if (filters.msi_max != null) lines.push(`# MSI max: ${filters.msi_max}`);
-  if (filters.cin_max != null) lines.push(`# CIN max: ${filters.cin_max}`);
-  if (filters.exclude_metabolite) {
-    lines.push(`# Exclude metabolite: ${filters.exclude_metabolite} > ${filters.metabolite_threshold}`);
-  }
-  if (filters.exclude_mirna) {
-    lines.push(`# Exclude miRNA: ${filters.exclude_mirna} > ${filters.mirna_threshold}`);
-  }
-  if (filters.core_only) lines.push("# Core only: yes");
   if (genes.some((g) => g.direction === "high")) {
-    lines.push(`# Hide cell lines below 1 TPM (HIGH genes): ${filters.exclude_below_1_high === false ? "no" : "yes"}`);
+    lines.push("# Cell lines below 1 TPM for a HIGH gene: left out");
   }
   lines.push(`# Top N: ${filters.top_n}`);
   lines.push("#");
@@ -80,7 +70,6 @@ export function exportResultsCsv({ results, genes, filters }) {
   // ── Determine which conditional columns to include ───────
   const showMutation = filters.mutation_mode === "include";
   const showFusion = filters.fusion_mode === "include";
-  const showAssay = !!filters.assay_type;
   const showBoost = filters.filter_mode === "boost";
   const isMultiGene = genes.length > 1;
 
@@ -108,7 +97,6 @@ export function exportResultsCsv({ results, genes, filters }) {
   }
   if (showMutation) headers.push("Mutations");
   if (showFusion) headers.push("Fusions");
-  if (showAssay) headers.push("Assay Status", "Assay Warning");
 
   lines.push(buildRow(headers));
 
@@ -166,10 +154,6 @@ export function exportResultsCsv({ results, genes, filters }) {
         .map((f) => `${f.fusion_name || `${f.gene1_hugo}--${f.gene2_hugo}`} (${f.confidence || "?"})`)
         .join("; ");
       row.push(summary || "none");
-    }
-
-    if (showAssay) {
-      row.push(r.q7_status || "", r.q7_warning || "");
     }
 
     lines.push(buildRow(row));

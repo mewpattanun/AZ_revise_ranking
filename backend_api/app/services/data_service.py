@@ -609,6 +609,7 @@ def get_cell_line(ach_id: str) -> dict | None:
         """
         SELECT CAST(ach_id AS VARCHAR) AS ach_id,
                cell_line_name,
+               CAST(cvcl_id AS VARCHAR) AS cvcl_id,
                CAST(primary_disease AS VARCHAR) AS primary_disease,
                CAST(lineage AS VARCHAR) AS lineage,
                CAST(lineage_subtype AS VARCHAR) AS lineage_subtype,
@@ -632,6 +633,7 @@ def get_cell_lines_metadata(ach_ids: list[str]) -> dict[str, dict]:
         f"""
         SELECT CAST(ach_id AS VARCHAR) AS ach_id,
                cell_line_name,
+               CAST(cvcl_id AS VARCHAR) AS cvcl_id,
                CAST(primary_disease AS VARCHAR) AS primary_disease,
                CAST(lineage AS VARCHAR) AS lineage,
                CAST(lineage_subtype AS VARCHAR) AS lineage_subtype,
@@ -772,6 +774,50 @@ EXPRESSION_SOURCES = [
 ]
 
 
+def protein_evidence(ensembl_id: str, ach_id: str, direction: str = "high") -> dict | None:
+    """
+    Protein (Gygi) values of one gene for one cell line, or None when the cell
+    line has no protein value for the gene. Ranks follow the gene's direction,
+    like the RNA source ranks: #1 = highest intensity for HIGH, lowest for LOW.
+    """
+    prot_df = get_protein_for_gene(ensembl_id)
+    if len(prot_df) < 2:
+        return None
+    intensity_series = prot_df.set_index("ach_id")["protein_intensity"]
+    if ach_id not in intensity_series.index:
+        return None
+    intensity_val = float(intensity_series[ach_id])
+    if pd.isna(intensity_val):
+        return None
+    ascending = direction == "low"
+
+    z_values = stats.zscore(intensity_series, nan_policy="omit")
+    z_series = pd.Series(z_values, index=intensity_series.index) if not isinstance(z_values, pd.Series) else z_values
+    z_val = float(z_series[ach_id])
+    z_rank_raw = z_series.rank(ascending=ascending, method="min")[ach_id]
+    z_rank = int(z_rank_raw) if pd.notna(z_rank_raw) else None
+
+    # Robust z (what the protein score is computed from) + MAD=0 flag
+    rz_series, prot_mad_zero = robust_z_with_flag(intensity_series.astype(float))
+    rz_val = float(rz_series[ach_id])
+
+    pct_val = float(intensity_series.rank(pct=True, method="average")[ach_id]) * 100
+    pct_rank_raw = intensity_series.rank(ascending=ascending, method="min")[ach_id]
+    pct_rank = int(pct_rank_raw) if pd.notna(pct_rank_raw) else None
+
+    return {
+        "intensity": round(intensity_val, 2),
+        "z_score": round(z_val, 2) if pd.notna(z_val) else None,
+        "z_rank": z_rank,
+        "robust_z": round(rz_val, 2) if pd.notna(rz_val) else None,
+        "mad_zero": prot_mad_zero,
+        "percentile": round(pct_val, 1) if pd.notna(pct_val) else None,
+        "pct_rank": pct_rank,
+        "rank": z_rank,
+        "total": len(intensity_series),
+    }
+
+
 def get_evidence_for_cell_line(
     ach_id: str,
     genes: list[dict],   # [{"hugo": "EGFR", "ensembl_id": "ENSG...", "direction": "high"}]
@@ -791,10 +837,11 @@ def get_evidence_for_cell_line(
                 "source_count": 3,
                 "expression_rank": 2,
                 "expression_total": 1840,
+                "protein": {"intensity": 4.82, "z_score": 1.87, "rank": 5, "total": 300},  # or None
             },
             ...
         },
-        "protein": {"intensity": 4.82, "z_score": 1.87, "rank": 5, "total": 300},
+        "protein": {...},   # first gene's protein (older callers); each gene has its own in genes[hugo]["protein"]
         "mutations": [...],
         "fusions": [...],
         "data_coverage": {"rna_sources": 3, "has_protein": true, "has_mutations": true, "total_types": 5, "max_types": 5}
@@ -889,6 +936,11 @@ def get_evidence_for_cell_line(
             disc = row["discordance"]
             gene_data["rna_consensus"] = {
                 "z": round(float(row["consensus"]), 2),
+                # where this line sits among all lines with RNA data for the gene:
+                # % of cell lines with lower expression (AZ: HIGH ~ over the
+                # 75th percentile, LOW ~ below the 25th)
+                "percentile": round(float(consensus.rank(pct=True)[ach_id]) * 100, 1),
+                "n_cell_lines": int(len(consensus)),
                 "discordance": round(float(disc), 2) if pd.notna(disc) else None,
                 "sources_used": int(row["coverage"]),
                 # sources covering this cell line where MAD = 0 (SD fallback)
@@ -930,57 +982,17 @@ def get_evidence_for_cell_line(
         cl_fusions = [f for f in gene_fusions if f["ach_id"] == ach_id]
         all_fusions.extend(cl_fusions)
 
+        # Protein for THIS gene (Gygi proteomics)
+        gene_data["protein"] = protein_evidence(ensg, ach_id, direction)
+        if gene_data["protein"] is not None:
+            has_protein = True
+
         result["genes"][hugo] = gene_data
 
-    # Protein (use first gene's ensembl_id for protein lookup)
-    protein_data = None
-    if genes:
-        ensg = genes[0]["ensembl_id"]
-        prot_df = get_protein_for_gene(ensg)
-        if len(prot_df) >= 2:
-            intensity_series = prot_df.set_index("ach_id")["protein_intensity"]
-            if ach_id in intensity_series.index:
-                intensity_val = float(intensity_series[ach_id])
-                if pd.notna(intensity_val):
-                    has_protein = True
-                    total_cls = len(intensity_series)
-
-                    # Z-score
-                    z_values = stats.zscore(intensity_series, nan_policy="omit")
-                    z_series = pd.Series(z_values, index=intensity_series.index) if not isinstance(z_values, pd.Series) else z_values
-                    z_val = float(z_series[ach_id])
-
-                    # Z-score rank
-                    z_rank_series = z_series.rank(ascending=False, method="min")
-                    z_rank_raw = z_rank_series[ach_id]
-                    z_rank = int(z_rank_raw) if pd.notna(z_rank_raw) else None
-
-                    # Robust z (what the protein score is computed from) + MAD=0 flag
-                    rz_series, prot_mad_zero = robust_z_with_flag(intensity_series.astype(float))
-                    rz_val = float(rz_series[ach_id])
-
-                    # Percentile
-                    pct_series = intensity_series.rank(pct=True, method="average")
-                    pct_val = float(pct_series[ach_id]) * 100
-
-                    # Percentile rank
-                    pct_rank_series = intensity_series.rank(ascending=False, method="min")
-                    pct_rank_raw = pct_rank_series[ach_id]
-                    pct_rank = int(pct_rank_raw) if pd.notna(pct_rank_raw) else None
-
-                    protein_data = {
-                        "intensity": round(intensity_val, 2),
-                        "z_score": round(z_val, 2) if pd.notna(z_val) else None,
-                        "z_rank": z_rank,
-                        "robust_z": round(rz_val, 2) if pd.notna(rz_val) else None,
-                        "mad_zero": prot_mad_zero,
-                        "percentile": round(pct_val, 1) if pd.notna(pct_val) else None,
-                        "pct_rank": pct_rank,
-                        "rank": z_rank,
-                        "total": total_cls,
-                    }
-
-    result["protein"] = protein_data
+    # Protein: first gene's, kept for older API callers. Each gene's own protein
+    # is in genes[hugo]["protein"] (AZ feedback: TAL1 + TAL2 showed TAL1's
+    # protein for both genes).
+    result["protein"] = result["genes"][genes[0]["hugo"]]["protein"] if genes else None
     result["mutations"] = all_mutations
     result["fusions"] = all_fusions
 

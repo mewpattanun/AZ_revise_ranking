@@ -1,6 +1,7 @@
 import styles from "./ResultsTable.module.css";
 import React from "react";
 import { formatTpm, expressionTooltip, isOff, OFF_FLAG, DISAGREE_HINT } from "../../expression";
+import { cellosaurusUrl } from "../../links";
 
 // Raw TPM for each searched gene; the "< 1 TPM" flag only when the gene is off
 // (AZ request), and ⚠ when DepMap and HPA disagree on off vs expressed.
@@ -37,7 +38,6 @@ export default function ResultsTable({
   onRowClick,
   mutationMode = "ignore",
   fusionMode = "ignore",
-  assayType = null,
   boostMode = false,
   sensitivity = null,         
   sensitivityLoading = false, 
@@ -72,7 +72,6 @@ export default function ResultsTable({
   // cell lines with mutations (Include). Ignore/Exclude keep the table clean.
   const showMutationColumn = mutationMode === "include";
   const showFusionColumn = fusionMode === "include";
-  const showAssayColumn = !!assayType;
   const showMatchColumn = boostMode;
 
   // Check if any result has a non-"none" match in boost mode
@@ -224,7 +223,6 @@ export default function ResultsTable({
               <th>Stability</th>
               {showMutationColumn && <th>Mutation</th>}
               {showFusionColumn && <th>Fusion</th>}
-              {showAssayColumn && <th>Assay</th>}
             </tr>
           </thead>
           <tbody>
@@ -253,7 +251,24 @@ export default function ResultsTable({
                   </td>
                   <td>
                     <div className={styles.cellName}>{r.cell_line_name || r.ach_id}</div>
-                    <div className={styles.achId}>{r.ach_id}</div>
+                    <div className={styles.achId}>
+                      {r.ach_id}
+                      {r.cvcl_id && (
+                        <>
+                          {" · "}
+                          <a
+                            className={styles.extLink}
+                            href={cellosaurusUrl(r.cvcl_id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={`Open ${r.cvcl_id} in Cellosaurus`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Cellosaurus ↗
+                          </a>
+                        </>
+                      )}
+                    </div>
                     {r.per_gene_rank && (
                       <div className={styles.perGeneRanks}>
                         {Object.entries(r.per_gene_rank).map(([hugo, rank], i) => (
@@ -327,19 +342,6 @@ export default function ResultsTable({
                   {showFusionColumn && (
                     <td style={{ fontSize: "12px", color: "#555" }}>
                       {fusText || <span style={{ color: "#bbb" }}>—</span>}
-                    </td>
-                  )}
-                  {showAssayColumn && (
-                    <td>
-                      {r.q7_status === "OK" ? (
-                        <span className={styles.assayOk}>OK</span>
-                      ) : r.q7_status === "WARN" ? (
-                        <span className={styles.assayWarn} title={r.q7_warning}>
-                          WARN
-                        </span>
-                      ) : (
-                        <span style={{ color: "#bbb" }}>—</span>
-                      )}
                     </td>
                   )}
                 </tr>

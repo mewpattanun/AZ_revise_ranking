@@ -5,26 +5,17 @@ import { LOW_EXPRESSION_MODES } from "../../expression";
 
 const MODE_OPTIONS = ["ignore", "include", "exclude"];
 
-const ASSAY_OPTIONS = [
-  { key: "", label: "No assay selected" },
-  { key: "adherent_screen", label: "Adherent screen (96/384 well)" },
-  { key: "3d_spheroid", label: "3D spheroid" },
-  { key: "suspension_screen", label: "Suspension screen" },
-  { key: "flexible", label: "Flexible" },
-];
-
 const DATA_SOURCES = [
   { key: "depmap", label: "DepMap" },
   { key: "hpa", label: "HPA" },
 ];
 
-export default function FilterPanel({ filters, onChange, hasLowGene = false, hasHighGene = false }) {
+export default function FilterPanel({ filters, onChange, hasLowGene = false, multiGene = false }) {
   const [allDiseases, setAllDiseases] = useState([]);
   const [allLineages, setAllLineages] = useState([]);
   const [allSubtypes, setAllSubtypes] = useState([]);
   const [mapping, setMapping] = useState([]);
   const [tripleMapping, setTripleMapping] = useState([]);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     getDiseases()
@@ -65,24 +56,6 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
     const valid = new Set(filtered.map((t) => t.subtype));
     return allSubtypes.filter((s) => valid.has(s));
   }, [allSubtypes, tripleMapping, filters.disease_filter, filters.lineage_filter]);
-
-  const advancedCount = useMemo(() => {
-    let n = 0;
-    if (filters.mutation_mode !== "ignore") n++;
-    if (filters.fusion_mode !== "ignore") n++;
-    if (filters.assay_type) n++;
-    if (filters.msi_max != null) n++;
-    if (filters.cin_max != null) n++;
-    if (filters.exclude_metabolite) n++;
-    if (filters.exclude_mirna) n++;
-    if (filters.core_only) n++;
-    if (filters.require_protein) n++;
-    const sources = filters.sources || ["depmap", "hpa"];
-    if (sources.length < DATA_SOURCES.length) n++;
-    if (filters.w_rna !== 0.7) n++;
-    if (filters.top_n !== 20) n++;
-    return n;
-  }, [filters]);
 
   function set(key, value) {
     const next = { ...filters, [key]: value };
@@ -144,8 +117,6 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
       <h3 className={styles.title}>Filters & Options</h3>
 
       <div className={styles.grid}>
-        {/* ── BASIC FILTERS (always visible) ── */}
-
         {/* What "low" means — only when a gene is set to LOW (AZ priority 5) */}
         {hasLowGene && (
           <div className={styles.field}>
@@ -166,20 +137,6 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
             <span className={styles.hint}>
               {LOW_EXPRESSION_MODES.find((m) => m.key === (filters.low_expression_mode || "off"))?.hint}
             </span>
-          </div>
-        )}
-
-        {/* Hide cell lines below 1 TPM for HIGH genes (AZ request, ticked by default) */}
-        {hasHighGene && (
-          <div className={styles.checkField}>
-            <label className={styles.checkLabel}>
-              <input
-                type="checkbox"
-                checked={filters.exclude_below_1_high ?? true}
-                onChange={(e) => set("exclude_below_1_high", e.target.checked)}
-              />
-              Hide cell lines below 1 TPM (HIGH genes)
-            </label>
           </div>
         )}
 
@@ -260,24 +217,9 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
           </div>
         )}
 
-        {/* ── ADVANCED FILTERS (collapsible) ── */}
-        <button
-          className={styles.advancedToggle}
-          onClick={() => setAdvancedOpen((o) => !o)}
-        >
-          <span>
-            Advanced Filters
-            {advancedCount > 0 && (
-              <span className={styles.advancedBadge}>{advancedCount} active</span>
-            )}
-          </span>
-          <span className={`${styles.chevron} ${advancedOpen ? styles.chevronOpen : ""}`}>
-            &#9662;
-          </span>
-        </button>
-
-        {advancedOpen && (
-          <div className={styles.advancedSection}>
+        {/* Scoring and genomic options: always shown. They were in an
+            "Advanced Filters" dropdown when there were many more filters. */}
+        <div className={styles.moreFilters}>
 
             {/* ── GROUP: Scoring ── */}
             <div className={styles.groupHeader}>Scoring</div>
@@ -343,18 +285,6 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
               />
             </div>
 
-            {/* Core only checkbox */}
-            <div className={styles.checkField}>
-              <label className={styles.checkLabel}>
-                <input
-                  type="checkbox"
-                  checked={filters.core_only}
-                  onChange={(e) => set("core_only", e.target.checked)}
-                />
-                Core only (data in all RNA sources)
-              </label>
-            </div>
-
             {/* P6: Require protein evidence */}
             <div className={styles.checkField}>
               <label className={styles.checkLabel}>
@@ -369,6 +299,15 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
 
             {/* ── GROUP: Genomic Filters ── */}
             <div className={styles.groupHeader}>Genomic Filters</div>
+
+            {/* Mutation/fusion filters only for a single-gene search (AZ
+                feedback, Dec 2026: with several genes they are confusing). */}
+            {multiGene ? (
+              <span className={styles.hint}>
+                Mutation and fusion filters are available when you search one gene.
+              </span>
+            ) : (
+            <>
 
             {/* Mutation mode */}
             <div className={styles.field}>
@@ -415,136 +354,9 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, has
                 ))}
               </div>
             </div>
-
-            {/* ── GROUP: Cell Line Exclusion ── */}
-            <div className={styles.groupHeader}>Cell Line Exclusion</div>
-
-            {/* Genomic instability thresholds */}
-            <div className={styles.field}>
-              <label className={styles.label}>Genomic Instability</label>
-              <span className={styles.hint}>
-                Exclude cell lines above these thresholds
-              </span>
-              <div className={styles.thresholdRow}>
-                <label className={styles.thresholdLabel}>
-                  MSI max
-                  <input
-                    type="number"
-                    className={styles.thresholdInput}
-                    placeholder="e.g. 0.4"
-                    step="0.1"
-                    min="0"
-                    max="1"
-                    value={filters.msi_max ?? ""}
-                    onChange={(e) =>
-                      set("msi_max", e.target.value ? parseFloat(e.target.value) : null)
-                    }
-                  />
-                </label>
-                <label className={styles.thresholdLabel}>
-                  CIN max
-                  <input
-                    type="number"
-                    className={styles.thresholdInput}
-                    placeholder="e.g. 0.5"
-                    step="0.1"
-                    min="0"
-                    max="1"
-                    value={filters.cin_max ?? ""}
-                    onChange={(e) =>
-                      set("cin_max", e.target.value ? parseFloat(e.target.value) : null)
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Metabolite exclusion */}
-            <div className={styles.field}>
-              <label className={styles.label}>Metabolite</label>
-              <div className={styles.thresholdRow}>
-                <label className={styles.thresholdLabel}>
-                  Name
-                  <input
-                    type="text"
-                    className={styles.thresholdInput}
-                    placeholder="e.g. glutamine"
-                    value={filters.exclude_metabolite ?? ""}
-                    onChange={(e) => set("exclude_metabolite", e.target.value || null)}
-                  />
-                </label>
-                <label className={styles.thresholdLabel}>
-                  Max level
-                  <input
-                    type="number"
-                    className={styles.thresholdInput}
-                    placeholder="threshold"
-                    step="0.1"
-                    value={filters.metabolite_threshold ?? ""}
-                    onChange={(e) =>
-                      set(
-                        "metabolite_threshold",
-                        e.target.value ? parseFloat(e.target.value) : null
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* miRNA exclusion */}
-            <div className={styles.field}>
-              <label className={styles.label}>miRNA</label>
-              <div className={styles.thresholdRow}>
-                <label className={styles.thresholdLabel}>
-                  ID
-                  <input
-                    type="text"
-                    className={styles.thresholdInput}
-                    placeholder="e.g. hsa-miR-21"
-                    value={filters.exclude_mirna ?? ""}
-                    onChange={(e) => set("exclude_mirna", e.target.value || null)}
-                  />
-                </label>
-                <label className={styles.thresholdLabel}>
-                  Max level
-                  <input
-                    type="number"
-                    className={styles.thresholdInput}
-                    placeholder="threshold"
-                    step="0.1"
-                    value={filters.mirna_threshold ?? ""}
-                    onChange={(e) =>
-                      set(
-                        "mirna_threshold",
-                        e.target.value ? parseFloat(e.target.value) : null
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* ── GROUP: Experimental Context ── */}
-            <div className={styles.groupHeader}>Experimental Context</div>
-
-            {/* Planned assay */}
-            <div className={styles.field}>
-              <label className={styles.label}>Planned Assay</label>
-              <select
-                className={styles.select}
-                value={filters.assay_type || ""}
-                onChange={(e) => set("assay_type", e.target.value || null)}
-              >
-                {ASSAY_OPTIONS.map((a) => (
-                  <option key={a.key} value={a.key}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
+            </>
+            )}
+        </div>
       </div>
     </div>
   );
