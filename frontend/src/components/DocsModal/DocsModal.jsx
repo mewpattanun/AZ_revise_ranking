@@ -106,12 +106,6 @@ function DocsContent() {
         </tbody>
       </table>
 
-      <h4>Chatbot Assistant</h4>
-      <p>
-        Use the chat widget (bottom-right corner) to ask biology questions about
-        your results, get explanations of cell line characteristics, or request
-        help interpreting the ranking output.
-      </p>
     </div>
   );
 }
@@ -245,15 +239,14 @@ function MethodsContent() {
       </p>
       <p>
         <strong>HIGH genes and cell lines below 1 TPM.</strong> A cell line that does not
-        express a gene you want HIGH is not a candidate, so{" "}
-        <strong>Hide cell lines below 1 TPM (HIGH genes)</strong> is ticked by default:
-        lines below 1 TPM in DepMap and HPA for any HIGH gene are left out, and a note says
-        how many. Lines without RNA data for the gene are kept. If <strong>no</strong> cell
+        express a gene you want HIGH is not a candidate, so cell lines below 1 TPM in
+        DepMap and HPA for any HIGH gene are always left out (a hard filter). This is
+        the rule, so no note is shown for it. Lines without RNA data for the gene are kept. If <strong>no</strong> cell
         line expresses a HIGH gene (for example the olfactory receptor OR2Z1, below 1 TPM in
         every line but one), a note says it is not expressed; when no line at all reaches
         1 TPM, the gene is left out of the score (or, on its own, there is nothing to rank),
         unless the RNA weight is 0%, when its protein alone ranks the cell lines.
-        Untick the box to see every cell line, as before.
+        LOW genes are not affected: for them, the lines below 1 TPM are the ones you want.
       </p>
       <p>
         For a LOW gene the category is applied first, then the score: the lowest number is
@@ -324,8 +317,9 @@ function MethodsContent() {
       <h4>Step 5: Hard Filters</h4>
       <p>
         Mutation and fusion filters (include/exclude/ignore) are applied before
-        multi-gene fusion. Instability (MSI/CIN), metabolite, and miRNA filters
-        are also available as hard exclusion criteria.
+        multi-gene fusion. They are offered for single-gene searches only: with
+        several genes it is not clear which gene the mutation should be in, so the
+        filters are hidden (and reset) when a second gene is added.
       </p>
 
       <h4>Step 6: Tissue-Match Soft Boost (Q6)</h4>
@@ -336,14 +330,7 @@ function MethodsContent() {
         to a 30% score increase without completely overriding expression-based ranking.
       </p>
 
-      <h4>Step 7: Assay Compatibility Warnings (Q7)</h4>
-      <p>
-        When an assay type is selected, cell lines are checked for compatibility
-        based on growth pattern (adherent vs. suspension). Warnings are displayed
-        but do not affect ranking order.
-      </p>
-
-      <h4>Step 8: GEO Support</h4>
+      <h4>Step 7: GEO Support</h4>
       <p>
         GEO is not used in the score or the rank. It is only shown in the detail panel
         as extra evidence. GEO samples come from different studies, so each study is
@@ -360,7 +347,9 @@ function MethodsContent() {
       </ul>
       <p>
         x/y means x studies support out of y studies that include the cell line. The
-        z-score of each study is listed in the detail panel.
+        z-score of each study is listed in the detail panel; click a study ID (e.g.
+        GSE57083) to open it in NCBI GEO. The detail panel and the results table also
+        link each cell line to its Cellosaurus page.
       </p>
 
       <h4>Similarity Scoring (Similar Alternatives)</h4>
@@ -457,7 +446,6 @@ function AboutContent() {
         <li><strong>Backend:</strong> Python, FastAPI, DuckDB, Parquet</li>
         <li><strong>Frontend:</strong> React, Vite</li>
         <li><strong>Deployment:</strong> AWS EC2, Nginx, GitHub Actions CI/CD</li>
-        <li><strong>AI:</strong> OpenAI GPT API for chatbot</li>
       </ul>
 
       <h4>Academic Context</h4>

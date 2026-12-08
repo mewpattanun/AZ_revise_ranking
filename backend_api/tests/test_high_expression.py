@@ -3,8 +3,8 @@ HIGH genes and cell lines below 1 TPM (AZ request), synthetic data.
 
 - A HIGH gene that no cell line expresses (all below 1 TPM) cannot be ranked:
   it is left out of the score with a note; on its own there is nothing to rank.
-- exclude_below_1_high hides cell lines below 1 TPM for any HIGH gene (the
-  website ticks it by default; the API default keeps every line).
+- exclude_below_1_high hides cell lines below 1 TPM for any HIGH gene: a hard
+  filter, always on in the website and the API default (AZ request).
 - One expressed line with no spread no longer ties with every other line: the
   z-score scale falls back to all cell lines (OR2Z1 / SHP77 case).
 """
@@ -97,14 +97,15 @@ def test_hide_below_1_removes_lines_below_1_tpm_for_a_high_gene(fake_data):
     _set(fake_data, "ENSG_G1", MIXED)
     notes = []
     assert _order(run_ranking([HIGH], exclude_below_1_high=True, notes_out=notes)) == ["A", "B"]
-    assert notes == ['2 cell lines below 1 TPM for G1 are hidden. Only 2 cell lines remain. '
-                     'To show them, untick "Hide cell lines below 1 TPM" (API: exclude_below_1_high = false).']
+    assert notes == []                                  # the rule, so no note (AZ request)
 
 
-def test_hide_below_1_is_off_by_default_in_the_api(fake_data):
+def test_hide_below_1_is_on_by_default_in_the_api(fake_data):
+    # Hard filter (AZ request): the API default hides them; run_ranking keeps
+    # False as its own default, and false in the API still shows every line.
     _set(fake_data, "ENSG_G1", MIXED)
+    assert RankRequest(genes=[{"hugo": "EGFR"}]).exclude_below_1_high is True
     assert _order(run_ranking([HIGH])) == ["A", "B", "C", "D"]
-    assert RankRequest(genes=[{"hugo": "EGFR"}]).exclude_below_1_high is False
 
 
 def test_hide_below_1_does_not_touch_low_genes(fake_data):
@@ -114,7 +115,7 @@ def test_hide_below_1_does_not_touch_low_genes(fake_data):
     notes = []
     results = run_ranking([HIGH, LOW2], exclude_below_1_high=True, notes_out=notes)
     assert len(results) == 4
-    assert not any("hidden" in n for n in notes)
+    assert notes == []
 
 
 def test_hide_below_1_with_two_high_genes_needs_both_expressed(fake_data):
@@ -122,7 +123,7 @@ def test_hide_below_1_with_two_high_genes_needs_both_expressed(fake_data):
     _set(fake_data, "ENSG_G2", MIXED)                             # C, D below 1 TPM for G2
     notes = []
     assert set(_order(run_ranking([HIGH, HIGH2], exclude_below_1_high=True, notes_out=notes))) == {"A", "B"}
-    assert notes[0].startswith("2 cell lines below 1 TPM for at least one HIGH gene (G1, G2) are hidden.")
+    assert notes == []
 
 
 def test_hide_below_1_keeps_lines_without_rna_data(fake_data):

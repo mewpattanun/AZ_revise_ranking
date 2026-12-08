@@ -172,21 +172,67 @@ def test_erbb2_high_esr1_low_pushes_esr1_expressing_lines_below_off_lines(client
 
 def test_or2z1_high_shows_only_the_line_that_expresses_it(client):
     # OR2Z1 (olfactory receptor) is below 1 TPM in every cell line but SHP77.
-    body = _rank(client, genes=[{"hugo": "OR2Z1"}], top_n=20, exclude_below_1_high=True)
+    # Hard filter: the API default (no flag sent), as on the website
+    body = _rank(client, genes=[{"hugo": "OR2Z1"}], top_n=20)
     assert [r["cell_line_name"] for r in body["results"]] == ["SHP77"]
-    assert body["notes"][0].startswith("1,543 cell lines below 1 TPM for OR2Z1 are hidden. Only 1 cell line remains.")
+    assert body["notes"] == []                          # the rule, so no note (AZ request)
     assert body["query"]["low_expression"]["exclude_below_1_high"] is True
 
 
-def test_or2z1_high_unticked_ranks_shp77_first(client):
-    # Without hiding, every other line is listed, but SHP77 is #1 (it was #787
-    # when the 1-line expressed reference gave every line z = 0).
+def test_or2z1_high_without_the_filter_ranks_shp77_first(client):
+    # Without hiding (API: exclude_below_1_high = false), every other line is
+    # listed, but SHP77 is #1 (it was #787 when the 1-line expressed reference
+    # gave every line z = 0).
     for method in ("robust_z", "standard_z", "log2_tpm"):
-        body = _rank(client, genes=[{"hugo": "OR2Z1"}], top_n=5, rna_method=method)
+        body = _rank(client, genes=[{"hugo": "OR2Z1"}], top_n=5, rna_method=method, exclude_below_1_high=False)
+        assert len(body["results"]) == 5
         assert body["results"][0]["cell_line_name"] == "SHP77"
 
 
 def test_erbb2_high_hides_its_10_lines_below_1_tpm(client):
-    body = _rank(client, genes=[{"hugo": "ERBB2"}], top_n=200, exclude_below_1_high=True)
-    assert body["notes"][0].startswith("10 cell lines below 1 TPM for ERBB2 are hidden.")
+    body = _rank(client, genes=[{"hugo": "ERBB2"}], top_n=200)
+    assert body["notes"] == []
     assert not any(r["expression"]["ERBB2"]["category"] in ("below_detection", "negligible") for r in body["results"])
+
+
+# ── Cellosaurus link (AZ feedback, Dec 2026) ─────────────────
+
+def test_results_and_evidence_carry_the_cellosaurus_id(client):
+    # F-36P (ACH-000487) is CVCL_2037, AZ's example
+    body = _rank(client, genes=[{"hugo": "TAL1"}], top_n=50)
+    f36p = next(r for r in body["results"] if r["ach_id"] == "ACH-000487")
+    assert f36p["cvcl_id"] == "CVCL_2037"
+    res = client.get("/api/celllines/ACH-000487/evidence", params={"genes": "TAL1", "directions": "high"})
+    assert res.status_code == 200, res.text
+    assert res.json()["cvcl_id"] == "CVCL_2037"
+
+
+# ── Protein evidence per gene (AZ feedback, Dec 2026) ────────
+
+def test_evidence_gives_each_gene_its_own_protein(client):
+    # AZ: "Testing 2 genes (TAL1 and TAL2) ... identical proteomics evidence".
+    # HEL9217 has TAL1 protein but no TAL2 protein; before the fix TAL2 showed TAL1's.
+    res = client.get("/api/celllines/ACH-000005/evidence", params={"genes": "TAL1,TAL2", "directions": "high,low"})
+    assert res.status_code == 200, res.text
+    genes = res.json()["genes"]
+    assert genes["TAL1"]["protein"]["intensity"] == 6.56
+    assert genes["TAL2"]["protein"] is None
+
+    # Two genes that both have protein get different values; LOW ranks lowest first
+    res = client.get("/api/celllines/ACH-000005/evidence", params={"genes": "EGFR,ERBB2", "directions": "high,low"})
+    body = res.json()
+    egfr, erbb2 = body["genes"]["EGFR"]["protein"], body["genes"]["ERBB2"]["protein"]
+    assert egfr["intensity"] != erbb2["intensity"]
+    assert body["protein"] == egfr                       # top-level kept for older callers: first gene
+    assert erbb2["z_rank"] == 63 and egfr["z_rank"] == 340
+
+
+def test_evidence_gives_each_genes_expression_percentile(client):
+    # AZ item 11: K562 scores 0.31 for TAL1 + TAL2 but is in the top 4% for
+    # both genes; the detail panel shows this percentile under HIGH / LOW.
+    res = client.get("/api/celllines/ACH-000551/evidence", params={"genes": "TAL1,TAL2", "directions": "high,high"})
+    genes = res.json()["genes"]
+    assert genes["TAL1"]["rna_consensus"]["percentile"] == 98.6
+    assert genes["TAL2"]["rna_consensus"]["percentile"] == 96.2
+    assert genes["TAL1"]["rna_consensus"]["n_cell_lines"] == 1545
+

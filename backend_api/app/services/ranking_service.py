@@ -678,8 +678,9 @@ def run_ranking(
     Execute the full ranking pipeline. Returns list of ranked cell line dicts.
     A HIGH gene that no cell line expresses (all below 1 TPM) is left out of the
     score, with a note; if it was the only gene there is nothing to rank.
-    exclude_below_1_high: hide cell lines below 1 TPM for any HIGH gene (the
-    website ticks this by default); the number hidden is given in a note.
+    exclude_below_1_high: hard filter, leave out cell lines below 1 TPM for any
+    HIGH gene (the API default and always on in the website); the number hidden
+    is given in a note. False here so internal callers opt in explicitly.
     rna_method: robust_z (default), standard_z or log2_tpm, see data_service.RNA_METHODS.
     Only the RNA scale changes; protein, weights and the rest of the pipeline are the same.
     notes_out: if given, plain-language notes about the result are appended to
@@ -890,7 +891,6 @@ def run_ranking(
     # 7. Apply post-filters
     results = []
     high_genes = [g["hugo"] for g in genes if g["direction"] == "high"]
-    hidden_below_1: set[str] = set()
     for _, row in final_df.iterrows():
         cl = meta.get(row["ach_id"], {})
 
@@ -923,14 +923,14 @@ def run_ranking(
         if require_protein and "Protein" not in str(row.get("scenario", "")):
             continue
 
-        # Hide cell lines below 1 TPM for any HIGH gene (website default): a line
+        # Hard filter: leave out cell lines below 1 TPM for any HIGH gene: a line
         # that does not express a gene you want HIGH is not a candidate. Lines
-        # without RNA data for the gene are kept (no data != below 1 TPM).
-        if exclude_below_1_high and high_genes:
-            below = [h for h in high_genes if _is_below_1(categories_per_gene[h], row["ach_id"])]
-            if below:
-                hidden_below_1.add(row["ach_id"])
-                continue
+        # without RNA data for the gene are kept (no data != below 1 TPM). No
+        # note is shown for them: it is the rule, not news (AZ request).
+        if exclude_below_1_high and any(
+            _is_below_1(categories_per_gene[h], row["ach_id"]) for h in high_genes
+        ):
+            continue
 
         # Collect mutations for include mode
         mutations = None
@@ -964,6 +964,7 @@ def run_ranking(
         results.append({
             "ach_id": row["ach_id"],
             "cell_line_name": cl.get("cell_line_name"),
+            "cvcl_id": cl.get("cvcl_id"),          # Cellosaurus accession, for the link (AZ feedback)
             "primary_disease": cl.get("primary_disease"),
             "lineage": cl.get("lineage"),
             "growth_pattern": cl.get("growth_pattern"),
@@ -1037,15 +1038,6 @@ def run_ranking(
     results = results[:top_n]
     for r in results:
         r.pop("_tier", None)
-    if notes_out is not None and hidden_below_1:
-        which = high_genes[0] if len(high_genes) == 1 else "at least one HIGH gene (" + ", ".join(high_genes) + ")"
-        n_left = len(candidate_ids)
-        left = (f" Only {n_left:,} cell lines remain." if n_left != 1 else " Only 1 cell line remains.") \
-            if n_left < 20 else ""
-        notes_out.append(
-            f"{len(hidden_below_1):,} cell lines below {EXPR_OFF_TPM:g} TPM for {which} are hidden.{left} "
-            f"To show them, untick \"Hide cell lines below 1 TPM\" (API: exclude_below_1_high = false)."
-        )
     if notes_out is not None and multi_gene_method == "geometric":
         notes_out.extend(low_gene_notes(
             genes, results, candidate_ids, categories_per_gene, desirability, gm_weights,

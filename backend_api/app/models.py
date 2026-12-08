@@ -53,9 +53,9 @@ class RankRequest(BaseModel):
                     "measurable = 'TPM greater than 1', 1-3 TPM first; score = legacy, sort by score only",
     )
     exclude_below_1_high: bool = Field(
-        False,
-        description="Hide cell lines below 1 TPM (in every source) for any HIGH gene. The website sends true "
-                    "by default; API calls keep every cell line unless this is set.",
+        True,
+        description="Hard filter (AZ request): leave out cell lines below 1 TPM (in every source) for any HIGH "
+                    "gene. Always on in the website; set false in an API call only to see every cell line.",
     )
     rna_method: str = Field(
         "robust_z",
@@ -101,6 +101,7 @@ class RankedCellLine(BaseModel):
     rank: int
     ach_id: str
     cell_line_name: str | None = None
+    cvcl_id: str | None = None  # Cellosaurus accession (e.g. CVCL_2037), None if unknown
     primary_disease: str | None = None
     lineage: str | None = None
     score: float

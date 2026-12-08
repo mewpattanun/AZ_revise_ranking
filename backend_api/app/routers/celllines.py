@@ -115,6 +115,7 @@ def get_evidence(
         })
 
     evidence = data_service.get_evidence_for_cell_line(ach_id, gene_targets)
+    evidence["cvcl_id"] = cl.get("cvcl_id")   # Cellosaurus accession, for the link
 
     # Per-source combined scores (same scale as the overall score), using the
     # user's selected RNA/Protein weights.
