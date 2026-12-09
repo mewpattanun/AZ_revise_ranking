@@ -348,14 +348,23 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, mul
                 ))}
               </div>
               {filters.mutation_mode === "include" && (
-                <label className={styles.inlineCheck}>
-                  <input
-                    type="checkbox"
-                    checked={filters.driver_only || false}
-                    onChange={(e) => set("driver_only", e.target.checked)}
-                  />
-                  Driver only
-                </label>
+                <>
+                  <label
+                    className={styles.inlineCheck}
+                    title="Show only cell lines with a driver mutation in the gene, as flagged by DepMap."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={filters.driver_only || false}
+                      onChange={(e) => set("driver_only", e.target.checked)}
+                    />
+                    Driver only
+                  </label>
+                  <span className={styles.hint}>
+                    Driver only: show only cell lines whose mutation in the gene is flagged as a
+                    driver by DepMap.
+                  </span>
+                </>
               )}
             </div>
 
