@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo } from "react";
 import SearchBar from "./components/SearchBar/SearchBar.jsx";
 import FilterPanel from "./components/FilterPanel/FilterPanel.jsx";
 import ResultsTable from "./components/ResultsTable/ResultsTable.jsx";
@@ -72,19 +72,9 @@ export default function App() {
     setGenes((prev) => [...prev, gene]);
   }, []);
 
-  // Mutation/fusion filters are for single-gene searches only (AZ feedback,
-  // Dec 2026: with several genes they are confusing). The panel hides them
-  // when there are 2+ genes; reset them too, so a hidden filter never changes
-  // the results.
+  // Mutation/fusion filters work for every gene in the panel (AZ feedback):
+  // a cell line counts as mutated (fused) when any searched gene is.
   const multiGene = genes.length > 1;
-  useEffect(() => {
-    if (!multiGene) return;
-    setFilters((f) =>
-      f.mutation_mode === "ignore" && f.fusion_mode === "ignore"
-        ? f
-        : { ...f, mutation_mode: "ignore", fusion_mode: "ignore", driver_only: false }
-    );
-  }, [multiGene]);
 
   const removeGene = useCallback((hugo) => {
     setGenes((prev) => prev.filter((g) => g.hugo !== hugo));
@@ -116,9 +106,6 @@ export default function App() {
       target_lineage: isBoost ? filters.lineage_filter : null,
       target_subtype: isBoost ? filters.subtype_filter : null,
       q6_boost_enabled: isBoost,
-      // Mutation/fusion filters only apply to single-gene searches
-      mutation_mode: multiGene ? "ignore" : filters.mutation_mode,
-      fusion_mode: multiGene ? "ignore" : filters.fusion_mode,
     };
     // frontend-only fields, don't send them
     delete apiParams.filter_mode;

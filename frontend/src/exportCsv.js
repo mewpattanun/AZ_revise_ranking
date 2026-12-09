@@ -62,7 +62,7 @@ export function exportResultsCsv({ results, genes, filters }) {
   lines.push(`# Mutation filter: ${filters.mutation_mode}`);
   lines.push(`# Fusion filter: ${filters.fusion_mode}`);
   if (genes.some((g) => g.direction === "high")) {
-    lines.push("# Cell lines below 1 TPM for a HIGH gene: left out");
+    lines.push("# Cell lines below 1 TPM in all HIGH genes: left out");
   }
   lines.push(`# Top N: ${filters.top_n}`);
   lines.push("#");
@@ -86,7 +86,7 @@ export function exportResultsCsv({ results, genes, filters }) {
 
   // Raw TPM and expression category per gene (AZ priority 5)
   genes.forEach((g) => {
-    headers.push(`${g.hugo} DepMap TPM`, `${g.hugo} HPA TPM`, `${g.hugo} Expression`);
+    headers.push(`${g.hugo} DepMap TPM`, `${g.hugo} HPA TPM`, `${g.hugo} Expression`, `${g.hugo} Percentile`, `${g.hugo} Level`);
   });
 
   if (showBoost) {
@@ -117,7 +117,10 @@ export function exportResultsCsv({ results, genes, filters }) {
       row.push(
         info?.tpm_by_source?.depmap ?? "",
         info?.tpm_by_source?.hpa ?? "",
-        info ? categoryInfo(info.category).label + (info.sources_disagree ? " (sources disagree)" : "") : ""
+        info ? categoryInfo(info.category).label + (info.sources_disagree ? " (sources disagree)" : "") : "",
+        // AZ: high = over the 75th percentile, low = below the 25th
+        info?.percentile ?? "",
+        { high: "over 75th", low: "below 25th", mid: "25th-75th" }[info?.level] ?? ""
       );
     });
 

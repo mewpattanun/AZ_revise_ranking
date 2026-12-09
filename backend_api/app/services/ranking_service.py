@@ -15,7 +15,8 @@ Pipeline:
   4. Mutation/Fusion hard filter (include/exclude/ignore)
   5. Multi-gene combination: weighted geometric mean of the per-gene scores
      (desirability in 0-1, LOW genes inverted), so one failed gene pulls the
-     score down. The old summed RRF is still selectable (multi_gene_method).
+     score down. Only cell lines with data (RNA or protein) for every searched
+     gene are ranked. The old summed RRF is still selectable (multi_gene_method).
   6. Optional post-filters (disease, lineage, core-only)
 
 Low-expression mode (AZ priority 5): every cell line gets an expression
@@ -325,11 +326,20 @@ def _expressed_line_count(signal: pd.DataFrame) -> int | None:
     return int((tpm.max(axis=1) >= EXPR_OFF_TPM).sum())
 
 
-def _expression_info(categories: pd.DataFrame, ach_id: str, consensus: pd.Series | None = None) -> dict:
+def _expression_info(
+    categories: pd.DataFrame,
+    ach_id: str,
+    consensus: pd.Series | None = None,
+    percentiles: pd.Series | None = None,
+) -> dict:
     """Category and raw TPM of one cell line for one gene (shown in the results).
-    rna_value = the RNA consensus of the chosen rna_method (robust z, standard z or log2(TPM + 1))."""
+    rna_value = the RNA consensus of the chosen rna_method (robust z, standard z or log2(TPM + 1)).
+    percentile / level = where the line sits among the cell lines with RNA data for the gene
+    (AZ: high = over the 75th percentile, low = below the 25th); `percentiles` is that
+    percentile for every cell line, computed once per gene."""
     if ach_id not in categories.index:
-        return {"category": "missing", "tpm": None, "tpm_by_source": {}, "sources_disagree": False, "rna_value": None}
+        return {"category": "missing", "tpm": None, "tpm_by_source": {}, "sources_disagree": False,
+                "rna_value": None, "percentile": None, "level": None}
     row = categories.loc[ach_id]
     by_source = {
         c[len("tpm_"):]: round(float(row[c]), 2)
@@ -337,12 +347,16 @@ def _expression_info(categories: pd.DataFrame, ach_id: str, consensus: pd.Series
         if c.startswith("tpm_") and pd.notna(row[c])
     }
     value = consensus.get(ach_id) if consensus is not None else None
+    pct = percentiles.get(ach_id) if percentiles is not None else None
+    pct = round(float(pct), 1) if pct is not None and pd.notna(pct) else None
     return {
         "category": row["category"],
         "tpm": round(float(row["tpm"]), 2),
         "tpm_by_source": by_source,
         "sources_disagree": bool(row["sources_disagree"]),
         "rna_value": round(float(value), 3) if value is not None and pd.notna(value) else None,
+        "percentile": pct,
+        "level": data_service.percentile_level(pct),
     }
 
 
@@ -588,6 +602,76 @@ def apply_fusion_filter(
     else:
         return df[~df["ach_id"].isin(fused)]
 
+def _filter_by_cell_lines(df: pd.DataFrame, mode: str, cell_lines: set[str]) -> pd.DataFrame:
+    """include = keep only these cell lines, exclude = drop them, ignore = no change."""
+    if mode == "include":
+        return df[df["ach_id"].isin(cell_lines)]
+    if mode == "exclude":
+        return df[~df["ach_id"].isin(cell_lines)]
+    return df
+
+
+def apply_panel_variant_filters(
+    combined_per_gene: dict[str, pd.DataFrame],
+    genes: list[dict],
+    mutation_mode: str,
+    fusion_mode: str,
+) -> dict[str, pd.DataFrame]:
+    """
+    Mutation / fusion hard filter for the whole gene panel (AZ feedback: it has to
+    work for every gene in the panel, not only for one of them).
+
+    A cell line counts as mutated (fused) when ANY searched gene is mutated
+    (fused) in it. include keeps those lines, exclude drops them. The same lines
+    are removed from every gene's table, so a line dropped because of one gene
+    cannot come back through another gene. With one gene this is the same as the
+    single-gene filter.
+    """
+    if mutation_mode == "ignore" and fusion_mode == "ignore":
+        return combined_per_gene
+
+    mutated: set[str] = set()
+    fused: set[str] = set()
+    for gene in genes:
+        if mutation_mode != "ignore":
+            mutated |= data_service.get_mutated_cell_lines(gene["ensembl_id"])
+        if fusion_mode != "ignore":
+            fused |= data_service.get_fused_cell_lines(gene["hugo"])
+
+    filtered = {}
+    for hugo, df in combined_per_gene.items():
+        df = _filter_by_cell_lines(df, mutation_mode, mutated)
+        df = _filter_by_cell_lines(df, fusion_mode, fused)
+        filtered[hugo] = df
+    return filtered
+
+
+def require_data_for_every_gene(
+    combined_per_gene: dict[str, pd.DataFrame],
+) -> tuple[dict[str, pd.DataFrame], bool]:
+    """
+    Several genes: a cell line needs data (RNA or protein) for EVERY searched gene
+    to be ranked (AZ feedback: ERBB2 + TAL1 ranked two cell lines #2 and #3 that
+    only had ERBB2 protein, with no ERBB2 RNA and no TAL1 data at all).
+
+    Without this a line with data for one gene is scored on that gene alone (the
+    missing gene is skipped), and a protein-only line keeps the same score whatever
+    the RNA / protein weights are. A gene that has no data for ANY cell line is
+    not counted (nothing can be compared; it is skipped for every line, as before).
+
+    Returns (filtered tables, True when the genes have no cell line in common).
+    """
+    with_data = [df for df in combined_per_gene.values() if len(df) > 0]
+    if len(with_data) < 2:
+        return combined_per_gene, False
+    common = set.intersection(*(set(df["ach_id"]) for df in with_data))
+    filtered = {
+        hugo: (df[df["ach_id"].isin(common)] if len(df) > 0 else df)
+        for hugo, df in combined_per_gene.items()
+    }
+    return filtered, len(common) == 0
+
+
 # ── Instability / Metabolite / miRNA filters ───────────────────────────
 
 def apply_instability_filter(
@@ -678,9 +762,9 @@ def run_ranking(
     Execute the full ranking pipeline. Returns list of ranked cell line dicts.
     A HIGH gene that no cell line expresses (all below 1 TPM) is left out of the
     score, with a note; if it was the only gene there is nothing to rank.
-    exclude_below_1_high: hard filter, leave out cell lines below 1 TPM for any
-    HIGH gene (the API default and always on in the website); the number hidden
-    is given in a note. False here so internal callers opt in explicitly.
+    exclude_below_1_high: hard filter, leave out cell lines below 1 TPM in ALL
+    searched HIGH genes (the API default and always on in the website; no note).
+    False here so internal callers opt in explicitly.
     rna_method: robust_z (default), standard_z or log2_tpm, see data_service.RNA_METHODS.
     Only the RNA scale changes; protein, weights and the rest of the pipeline are the same.
     notes_out: if given, plain-language notes about the result are appended to
@@ -714,6 +798,7 @@ def run_ranking(
     #    A gene with no RNA data at all is not "not expressed" (no data != zero).
     #    With RNA weight 0 the ranking uses protein only, so a gene is never
     #    left out for its RNA (its protein can still rank the cell lines).
+    searched_genes = list(genes)    # every gene the user asked for (mutation / fusion filters use all of them)
     signals = {
         g["hugo"]: data_service.get_rna_consensus(g["ensembl_id"], rna_sources, method=rna_method)
         for g in genes
@@ -778,14 +863,23 @@ def run_ranking(
             invert=invert_low and gene["direction"] == "low",
         )
 
-        # 4. Mutation/Fusion filter
-        combined = apply_mutation_filter(combined, mutation_mode, ensg)
-        combined = apply_fusion_filter(combined, fusion_mode, gene["hugo"])
+        # 4. (Mutation / fusion: applied to the whole panel after this loop)
         combined = apply_instability_filter(combined, msi_max, cin_max)
         combined = apply_metabolite_filter(combined, exclude_metabolite, metabolite_threshold)
         combined = apply_mirna_filter(combined, exclude_mirna, mirna_threshold)
 
         combined_per_gene[gene["hugo"]] = combined
+
+    # 4b. Several genes: only cell lines with data for every searched gene (AZ
+    #     feedback). Before the mutation / fusion filter, so a gene is only "without
+    #     data" when it has none, not when the filter happens to remove its lines.
+    combined_per_gene, no_common = require_data_for_every_gene(combined_per_gene)
+    if no_common and notes_out is not None:
+        names = ", ".join(g["hugo"] for g in genes)
+        notes_out.append(f"No cell line has data (RNA or protein) for all of the searched genes: {names}.")
+
+    # 4c. Mutation / fusion hard filter for every gene in the panel
+    combined_per_gene = apply_panel_variant_filters(combined_per_gene, searched_genes, mutation_mode, fusion_mode)
 
     # 5. Multi-gene combination
     # Sort tier per cell line ("classify first, then rank"): for every LOW gene
@@ -888,6 +982,9 @@ def run_ranking(
     ach_ids = final_df["ach_id"].tolist()
     meta = data_service.get_cell_lines_metadata(ach_ids)
 
+    # Percentile of every cell line among the lines with RNA data, once per gene
+    percentile_per_gene = {h: s.rank(pct=True) * 100 for h, s in consensus_per_gene.items()}
+
     # 7. Apply post-filters
     results = []
     high_genes = [g["hugo"] for g in genes if g["direction"] == "high"]
@@ -918,16 +1015,20 @@ def run_ranking(
         if core_only and not is_core:
             continue
 
-        # Require protein: at least one searched gene has protein data
-        # (how this should work for several genes is still to be decided).
-        if require_protein and "Protein" not in str(row.get("scenario", "")):
-            continue
+        # Require protein: the cell line has protein data for EVERY searched gene
+        # (the scenario lists one entry per gene, e.g. "RNA+Protein | RNA only").
+        if require_protein:
+            parts = str(row.get("scenario", "")).split(" | ")
+            if not all("Protein" in p for p in parts):
+                continue
 
-        # Hard filter: leave out cell lines below 1 TPM for any HIGH gene: a line
-        # that does not express a gene you want HIGH is not a candidate. Lines
-        # without RNA data for the gene are kept (no data != below 1 TPM). No
-        # note is shown for them: it is the rule, not news (AZ request).
-        if exclude_below_1_high and any(
+        # Hard filter: leave out cell lines below 1 TPM in ALL searched HIGH genes
+        # (AZ: "if both genes are below 1"): a line that expresses none of the
+        # genes you want HIGH is not a candidate. A line below 1 TPM in only one
+        # of them stays, its geometric-mean score is already pulled down. Lines
+        # without RNA data for a gene are kept (no data != below 1 TPM). No note
+        # is shown for them: it is the rule, not news (AZ request).
+        if exclude_below_1_high and high_genes and all(
             _is_below_1(categories_per_gene[h], row["ach_id"]) for h in high_genes
         ):
             continue
@@ -936,7 +1037,7 @@ def run_ranking(
         mutations = None
         if mutation_mode == "include":
             all_muts = []
-            for gene in genes:
+            for gene in searched_genes:
                 gene_muts = data_service.get_mutations_for_gene(gene["ensembl_id"])
                 all_muts.extend([m for m in gene_muts if m["ach_id"] == row["ach_id"]])
             mutations = all_muts if all_muts else None
@@ -945,7 +1046,7 @@ def run_ranking(
         fusions = None
         if fusion_mode == "include":
             all_fusions = []
-            for gene in genes:
+            for gene in searched_genes:
                 gene_fusions = data_service.get_fusions_for_gene(gene["hugo"])
                 all_fusions.extend([f for f in gene_fusions if f["ach_id"] == row["ach_id"]])
             fusions = all_fusions if all_fusions else None
@@ -979,7 +1080,8 @@ def run_ranking(
             # Raw TPM + expression category per gene (priority 5)
             "expression": {
                 g["hugo"]: _expression_info(
-                    categories_per_gene[g["hugo"]], row["ach_id"], consensus_per_gene[g["hugo"]]
+                    categories_per_gene[g["hugo"]], row["ach_id"], consensus_per_gene[g["hugo"]],
+                    percentile_per_gene[g["hugo"]],
                 )
                 for g in genes
             },

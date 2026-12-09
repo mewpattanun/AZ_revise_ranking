@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect } from "react";
 import { getCellLineEvidence, getSimilarCellLines } from "../../api";
 import styles from "./DetailPanel.module.css";
-import { formatTpm, expressionTooltip, isOff, OFF_FLAG } from "../../expression";
+import { formatTpm, expressionTooltip, isOff, OFF_FLAG, ordinal } from "../../expression";
 import { cellosaurusUrl, geoUrl } from "../../links";
 import { methodLabel as rnaMethodLabel } from "../../compareMethods";
 
@@ -134,8 +134,18 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                 const dirLabel = gd.direction === "high" ? "HIGH ↑" : "LOW ↓";
                 const dirClass = gd.direction === "high" ? styles.dirHigh : styles.dirLow;
                 // Where this line sits among all lines with RNA data (AZ feedback:
-                // HIGH ~ over the 75th percentile, LOW ~ below the 25th)
+                // HIGH = over the 75th percentile, LOW = below the 25th)
                 const pct = gd.rna_consensus?.percentile;
+                const level = gd.rna_consensus?.level;          // "high" | "low" | "mid"
+                const levelMatches = level === gd.direction;
+                // AZ feedback: "High" is replaced by "over the 75th percentile" and "Low" by
+                // "below the 25th percentile". Without a percentile (no RNA data) the badge
+                // keeps the direction that was searched.
+                const badgeLabel = level ? LEVEL_BADGE[level] : dirLabel;
+                const badgeClass = level === "high" ? styles.dirHigh
+                  : level === "low" ? styles.dirLow
+                  : level === "mid" ? styles.dirMid
+                  : dirClass;
                 return (
                   <div key={g.hugo} className={styles.geneCard}>
                     <div className={styles.geneCardHeader}>
@@ -143,8 +153,11 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                         {g.hugo} Expression
                       </span>
                       <div className={styles.dirBlock}>
-                        <span className={`${styles.dirBadge} ${dirClass}`}>
-                          {dirLabel}
+                        <span
+                          className={`${styles.dirBadge} ${badgeClass}`}
+                          title="High = over the 75th percentile, Low = below the 25th percentile, among the cell lines with RNA data for this gene"
+                        >
+                          {badgeLabel}
                         </span>
                         {pct != null && (
                           <span
@@ -152,6 +165,16 @@ export default function DetailPanel({ achId, genes, resultRow, scoringMethod = "
                             title={`Expressed more than in ${pct}% of the ${gd.rna_consensus.n_cell_lines?.toLocaleString()} cell lines with RNA data for ${g.hugo}`}
                           >
                             {ordinal(pct)} percentile
+                          </span>
+                        )}
+                        {level && (
+                          <span
+                            className={`${styles.dirLevel} ${levelMatches ? styles.dirLevelOk : styles.dirLevelNo}`}
+                            title={levelMatches
+                              ? "This cell line's percentile matches the direction you searched"
+                              : "This cell line's percentile does not match the direction you searched"}
+                          >
+                            searched {gd.direction.toUpperCase()} {levelMatches ? "✓" : "✗"}
                           </span>
                         )}
                       </div>
@@ -912,10 +935,10 @@ function RankSensitivityChart({ achId, sensitivity }) {
   );
 }
 
-// 98.6 -> "98.6th", 3.2 -> "3.2th", 1 -> "1st", 22 -> "22nd", 13 -> "13th"
-function ordinal(value) {
-  const n = Number(value);
-  if (!Number.isInteger(n)) return `${value}th`;   // decimals: always "th"
-  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
-  return `${value}${suffix}`;
-}
+// AZ feedback: the badge says where the cell line sits by percentile (High = over the
+// 75th, Low = below the 25th), not just the direction that was searched
+const LEVEL_BADGE = {
+  high: "OVER 75TH ↑",
+  low: "BELOW 25TH ↓",
+  mid: "25TH–75TH",
+};

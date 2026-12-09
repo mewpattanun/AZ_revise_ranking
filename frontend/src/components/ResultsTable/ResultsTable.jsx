@@ -1,6 +1,6 @@
 import styles from "./ResultsTable.module.css";
 import React from "react";
-import { formatTpm, expressionTooltip, isOff, OFF_FLAG, DISAGREE_HINT } from "../../expression";
+import { formatTpm, expressionTooltip, isOff, OFF_FLAG, DISAGREE_HINT, LEVEL_SHORT, LEVEL_COLOR, ordinal } from "../../expression";
 import { cellosaurusUrl } from "../../links";
 
 // Raw TPM for each searched gene; the "< 1 TPM" flag only when the gene is off
@@ -18,6 +18,11 @@ function ExpressionCell({ expression }) {
           {isOff(info) && (
             <span className={styles.exprPill} style={{ color: OFF_FLAG.color, background: OFF_FLAG.bg }}>
               {OFF_FLAG.label}
+            </span>
+          )}
+          {info.level && (
+            <span className={styles.exprPct} style={{ color: LEVEL_COLOR[info.level] }}>
+              {ordinal(info.percentile)} · {LEVEL_SHORT[info.level]}
             </span>
           )}
           {info.sources_disagree && (

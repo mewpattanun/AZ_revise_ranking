@@ -300,14 +300,12 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, mul
             {/* ── GROUP: Genomic Filters ── */}
             <div className={styles.groupHeader}>Genomic Filters</div>
 
-            {/* Mutation/fusion filters only for a single-gene search (AZ
-                feedback, Dec 2026: with several genes they are confusing). */}
-            {multiGene ? (
+            {/* Mutation / fusion filters apply to every gene in the panel (AZ feedback) */}
+            {multiGene && (
               <span className={styles.hint}>
-                Mutation and fusion filters are available when you search one gene.
+                With several genes, a cell line counts as mutated (or fused) if any of the searched genes is.
               </span>
-            ) : (
-            <>
+            )}
 
             {/* Mutation mode */}
             <div className={styles.field}>
@@ -354,8 +352,6 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, mul
                 ))}
               </div>
             </div>
-            </>
-            )}
         </div>
       </div>
     </div>

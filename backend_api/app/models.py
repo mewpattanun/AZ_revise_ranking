@@ -33,7 +33,7 @@ class RankRequest(BaseModel):
     target_subtype: str | None = Field(None, description="Preferred subtype for Q6 boost")
     q6_boost_enabled: bool = Field(True, description="Enable Q6 soft boost (default on)")
     core_only: bool = Field(False, description="Only cell lines with data in all expression sources")
-    require_protein: bool = Field(False, description="P6: only cell lines with protein data (exclude RNA-only)")
+    require_protein: bool = Field(False, description="P6: only cell lines with protein data for every searched gene (exclude RNA-only)")
     top_n: int = Field(20, ge=1, le=200, description="Number of results to return")
     scoring_method: str = Field(
         "robust_z",
@@ -54,8 +54,8 @@ class RankRequest(BaseModel):
     )
     exclude_below_1_high: bool = Field(
         True,
-        description="Hard filter (AZ request): leave out cell lines below 1 TPM (in every source) for any HIGH "
-                    "gene. Always on in the website; set false in an API call only to see every cell line.",
+        description="Hard filter (AZ request): leave out cell lines below 1 TPM (in every source) in ALL "
+                    "searched HIGH genes. Always on in the website; set false in an API call only to see every cell line.",
     )
     rna_method: str = Field(
         "robust_z",

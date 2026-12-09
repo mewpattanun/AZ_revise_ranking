@@ -227,6 +227,19 @@ def test_evidence_gives_each_gene_its_own_protein(client):
     assert erbb2["z_rank"] == 63 and egfr["z_rank"] == 340
 
 
+def test_f36p_tal1_tal2_protein_is_not_shared(client):
+    # AZ's exact case: F-36P has protein for TAL1 only. Its row is tagged
+    # "RNA+Protein | RNA only" and TAL2 must not show TAL1's protein.
+    res = client.get("/api/celllines/ACH-000487/evidence", params={"genes": "TAL1,TAL2", "directions": "high,high"})
+    assert res.status_code == 200, res.text
+    genes = res.json()["genes"]
+    assert genes["TAL1"]["protein"] is not None
+    assert genes["TAL2"]["protein"] is None
+    body = _rank(client, genes=[{"hugo": "TAL1"}, {"hugo": "TAL2"}], top_n=200)
+    f36p = next(r for r in body["results"] if r["ach_id"] == "ACH-000487")
+    assert f36p["scenario"] == "RNA+Protein | RNA only"
+
+
 def test_evidence_gives_each_genes_expression_percentile(client):
     # AZ item 11: K562 scores 0.31 for TAL1 + TAL2 but is in the top 4% for
     # both genes; the detail panel shows this percentile under HIGH / LOW.
@@ -235,4 +248,42 @@ def test_evidence_gives_each_genes_expression_percentile(client):
     assert genes["TAL1"]["rna_consensus"]["percentile"] == 98.6
     assert genes["TAL2"]["rna_consensus"]["percentile"] == 96.2
     assert genes["TAL1"]["rna_consensus"]["n_cell_lines"] == 1545
+    # AZ: HIGH = over the 75th percentile, LOW = below the 25th
+    assert genes["TAL1"]["rna_consensus"]["level"] == "high"
+    assert genes["TAL2"]["rna_consensus"]["level"] == "high"
+
+
+def test_results_rows_carry_each_genes_percentile_and_level(client):
+    # The results table shows the same percentile as the detail panel (K562: TAL1 98.6, TAL2 96.2)
+    body = _rank(client, genes=[{"hugo": "TAL1"}, {"hugo": "TAL2"}], top_n=200)
+    k562 = next((r for r in body["results"] if r["ach_id"] == "ACH-000551"), None)
+    assert k562 is not None
+    assert k562["expression"]["TAL1"]["percentile"] == 98.6 and k562["expression"]["TAL1"]["level"] == "high"
+    assert k562["expression"]["TAL2"]["percentile"] == 96.2 and k562["expression"]["TAL2"]["level"] == "high"
+
+
+def test_mutation_filter_works_for_every_gene_in_a_panel(client):
+    # AZ: "mutation/fusion filter not working for all genes in a panel".
+    # A cell line counts as mutated when ANY searched gene is mutated in it.
+    from app.services import data_service
+
+    genes = [{"hugo": "EGFR"}, {"hugo": "ERBB2"}]
+    ensg = [data_service.resolve_gene(g["hugo"])["ensembl_id"] for g in genes]
+    mutated = set().union(*(data_service.get_mutated_cell_lines(e) for e in ensg))
+    assert mutated
+
+    kept = {r["ach_id"] for r in _rank(client, genes=genes, mutation_mode="include", top_n=200)["results"]}
+    left = {r["ach_id"] for r in _rank(client, genes=genes, mutation_mode="exclude", top_n=200)["results"]}
+    assert kept and kept <= mutated
+    assert left and not (left & mutated)
+
+
+def test_two_genes_only_rank_cell_lines_with_data_for_both(client):
+    # AZ item 13: ERBB2 + TAL1 ranked SNB19 and COLO205 #2 and #3 although they
+    # only had ERBB2 protein (no ERBB2 RNA, no TAL1 data at all).
+    for w_rna, w_protein in [(0.7, 0.3), (0.3, 0.7)]:
+        body = _rank(client, genes=[{"hugo": "ERBB2"}, {"hugo": "TAL1"}], w_rna=w_rna, w_protein=w_protein, top_n=200)
+        assert body["results"]
+        assert all(len(r["scenario"].split(" | ")) == 2 for r in body["results"])    # data for both genes
+        assert "SNB19" not in {r["cell_line_name"] for r in body["results"]}
 

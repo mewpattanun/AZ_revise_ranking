@@ -13,7 +13,7 @@ Researchers specify target genes with desired expression directions, and the sys
 - **Multi-gene search** with per-gene high/low expression direction toggles
 - **Magnitude-based ranking**: robust z-score of one RNA consensus (DepMap + HPA) and of protein, combined across genes with a weighted geometric mean
 - **GEO support**: per-study check shown in the detail panel (does not change score or rank)
-- **Flexible filtering**: hard-filter or soft-boost by disease/lineage/subtype, mutation/fusion include/exclude, MSI/CIN instability thresholds, metabolite and miRNA exclusion
+- **Flexible filtering**: hard-filter or soft-boost by disease/lineage/subtype, mutation/fusion include/exclude (for every gene in the panel)
 - **Assay compatibility warnings** (Q7) for adherent screens, 3D spheroids, and suspension assays
 - **Cosine similarity**: find the five most similar cell lines by expression profile
 - **Side-by-side comparison** of selected cell lines across all data sources
@@ -29,15 +29,17 @@ Base case: one or more genes, each with a direction (HIGH or LOW).
 1. **RNA**: DepMap and HPA are each taken as TPM (no log) and standardised per gene (the median and MAD are estimated after removing the cell lines below 1 TPM, so DepMap's tiny values and HPA's 0.1 steps give similar z for the same cell line; every cell line still gets a z from its real value, so the order is unchanged) with a robust z-score, `(x - median) / (1.4826 * MAD)`. The two sources are averaged into one RNA consensus. If MAD = 0 (most cell lines at or above 1 TPM share one value) the standard deviation is used instead and the result is flagged with a warning. If no cell line is at or above 1 TPM, every z is 0. The difference between the two sources is kept as a QC value only.
 2. **Protein**: the same robust z-score.
 3. **Score (0 to 1)**: `asinh(z)` scaled to 0 to 1. RNA and protein are combined 0.7 / 0.3 (RNA only is capped at 0.7).
-4. **Several genes**: each gene gives a 0 to 1 score (LOW genes are flipped: `1 - score`). They are combined with a weighted geometric mean `exp( sum(w * log(D + eps)) / sum(w) )`, `eps = 0.000001`, equal weights by default. A cell line with no data for a gene is scored on the other genes and flagged.
+4. **Several genes**: each gene gives a 0 to 1 score (LOW genes are flipped: `1 - score`). They are combined with a weighted geometric mean `exp( sum(w * log(D + eps)) / sum(w) )`, `eps = 0.000001`, equal weights by default. A cell line is only ranked when it has data (RNA or protein) for every searched gene (AZ: a line with only one protein value was ranked #2 and #3 for ERBB2 + TAL1); a gene with no data for any cell line is skipped and flagged.
 5. **GEO** is never pooled. The detail panel shows support per study (studies with at least 10 samples, |z| >= 1). It does not change score or rank. A request that still sends `"geo"` in `sources` gets a warning in the response and GEO is ignored.
 6. **Ties** (common for LOW searches and constant genes) are ordered by `ach_id`, so the same query always gives the same order. Every `/api/rank` response includes `query.scoring_version`.
 7. **Low expression** (classify first, then rank): every cell line gets a category from raw TPM: below detection (< 0.1), negligible (< 1), low measurable (1 to 3) or moderate (> 3). The highest source decides, so a line is only off when DepMap and HPA agree. For a LOW gene, `low_expression_mode` sets the order: `off` (default) puts off lines first, tied on RNA; `measurable` puts 1 to 3 TPM first and off lines last; `score` is the old behaviour. This also holds in multi-gene searches: a cell line gets its worst tier over the LOW genes, so with `off` every line where all LOW genes are off comes before any line that expresses one, and the geometric mean only orders lines within a tier. Thresholds are in `config.py`, and the check against known negative cell lines is in [docs/benchmarks/2026-11-08_low_expression_thresholds.md](docs/benchmarks/2026-11-08_low_expression_thresholds.md).
-8. **HIGH genes below 1 TPM** (hard filter, AZ request): cell lines below 1 TPM in every source for any HIGH gene are left out (no note: it is the rule). This is always on in the website (no tick box) and is the API default; an API call can send `exclude_below_1_high: false` to see every cell line. A HIGH gene that no cell line expresses (all below 1 TPM) is left out of the score with a note; on its own there is nothing to rank. If only one or a few lines express a gene and they have no spread, the z-score scale falls back to all cell lines so those lines still rank first (e.g. OR2Z1: SHP77 #1).
+8. **HIGH genes below 1 TPM** (hard filter, AZ request): cell lines below 1 TPM in every source in ALL the searched HIGH genes are left out (AZ: "if both genes are below 1"; a line below 1 TPM in only one of them stays and its geometric-mean score is lowered; no note: it is the rule). This is always on in the website (no tick box) and is the API default; an API call can send `exclude_below_1_high: false` to see every cell line. A HIGH gene that no cell line expresses (all below 1 TPM) is left out of the score with a note; on its own there is nothing to rank. If only one or a few lines express a gene and they have no spread, the z-score scale falls back to all cell lines so those lines still rank first (e.g. OR2Z1: SHP77 #1).
+9. **HIGH / LOW by percentile** (evidence, AZ request): the detail panel shows each gene's percentile among the cell lines with RNA data and its level: high = over the 75th percentile, low = below the 25th. It does not change the score.
+10. **Mutation / fusion filter** works for the whole gene panel: a cell line counts as mutated (fused) when any searched gene is. Include keeps those lines, exclude removes them from every gene.
 
 The older methods (`rrf`, `zscore`, `percentile`, and summed RRF for several genes) can still be selected with the API fields `scoring_method` and `multi_gene_method`.
 
-The sidebar also has an **RNA Normalisation** switch (API field `rna_method`) that changes how the RNA sources are put on a common scale: `robust_z` (default, above), `standard_z` (`(x - mean) / SD`, mean and SD from cell lines at or above 1 TPM only) and `log2_tpm` (`log2(TPM + 1)`, no z-score and no reference). Only the RNA step changes; protein, weights and filters stay the same. The **Compare the 3 methods** button ranks the same query three times and shows the ranks, RNA values and scores side by side. Robust z stays the default; the other two are for comparison and are not confirmed with the advisor.
+The web app scores RNA with robust z only. The API field `rna_method` still accepts `standard_z` (`(x - mean) / SD`, mean and SD from cell lines at or above 1 TPM only) and `log2_tpm` (`log2(TPM + 1)`, no z-score and no reference) for comparison; they are not confirmed with the advisor and are not shown in the interface.
 
 Check the multi-gene rule against 6 scenarios (no database needed): `python backend_api/compare_multigene.py`
 
@@ -285,7 +287,6 @@ See `docs/deploy_ec2.md` for the full step-by-step deployment guide.
 - **Backend:** Python, FastAPI, DuckDB, Pydantic, scikit-learn, PyArrow
 - **Frontend:** React 18, Vite, CSS Modules
 - **Data:** Apache Parquet, pandas, NumPy, SciPy
-- **LLM:** OpenAI GPT-4o-mini (function-calling API)
 - **Deployment:** AWS EC2, Nginx, systemd, Certbot, GitHub Actions CI/CD
 
 ---

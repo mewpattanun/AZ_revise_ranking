@@ -29,6 +29,18 @@ export function isOff(info) {
   return !!info && (info.category === "below_detection" || info.category === "negligible");
 }
 
+// AZ feedback: High = over the 75th percentile, Low = below the 25th percentile
+// (among the cell lines with RNA data for the gene). "mid" = in between.
+export const LEVEL_SHORT = { high: "▲ over 75th", low: "▼ below 25th", mid: "25th–75th" };
+export const LEVEL_COLOR = { high: "#2d6a4f", low: "#c0392b", mid: "#888" };
+
+export function ordinal(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n)) return `${value}th`;   // decimals: always "th"
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
+  return `${value}${suffix}`;
+}
+
 export const DISAGREE_HINT = "DepMap and HPA disagree: one source is below 1 TPM, the other is not";
 
 // "0.45 TPM" (mean of the sources) or "—" when there is no RNA value
@@ -46,6 +58,9 @@ export function expressionTooltip(info) {
     .map(([s, v]) => `${names[s] || s} ${v}`)
     .join(" · ");
   const lines = [sources ? `${sources} TPM` : "No RNA value"];
+  if (info.percentile != null) {
+    lines.push(`${ordinal(info.percentile)} percentile among the cell lines with RNA data (${info.level === "high" ? "over the 75th" : info.level === "low" ? "below the 25th" : "between the 25th and 75th"})`);
+  }
   if (isOff(info)) lines.push("Below 1 TPM in DepMap and HPA");
   if (info.sources_disagree) lines.push(DISAGREE_HINT);
   return lines.join("\n");

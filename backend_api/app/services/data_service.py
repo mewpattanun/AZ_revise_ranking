@@ -257,6 +257,22 @@ def get_rna_consensus(
 EXPRESSION_CATEGORIES = ("below_detection", "negligible", "low_measurable", "moderate")
 OFF_CATEGORIES = ("below_detection", "negligible")
 
+# AZ feedback: HIGH = over the 75th percentile, LOW = below the 25th percentile
+# (of the cell lines that have a value for the gene).
+PERCENTILE_HIGH = 75.0
+PERCENTILE_LOW = 25.0
+
+
+def percentile_level(pct: float | None) -> str | None:
+    """'high' over the 75th percentile, 'low' below the 25th, 'mid' in between."""
+    if pct is None or pd.isna(pct):
+        return None
+    if pct > PERCENTILE_HIGH:
+        return "high"
+    if pct < PERCENTILE_LOW:
+        return "low"
+    return "mid"
+
 
 def classify_expression(signal: pd.DataFrame) -> pd.DataFrame:
     """
@@ -802,6 +818,7 @@ def protein_evidence(ensembl_id: str, ach_id: str, direction: str = "high") -> d
     rz_val = float(rz_series[ach_id])
 
     pct_val = float(intensity_series.rank(pct=True, method="average")[ach_id]) * 100
+    pct_level = percentile_level(round(pct_val, 1))
     pct_rank_raw = intensity_series.rank(ascending=ascending, method="min")[ach_id]
     pct_rank = int(pct_rank_raw) if pd.notna(pct_rank_raw) else None
 
@@ -812,6 +829,7 @@ def protein_evidence(ensembl_id: str, ach_id: str, direction: str = "high") -> d
         "robust_z": round(rz_val, 2) if pd.notna(rz_val) else None,
         "mad_zero": prot_mad_zero,
         "percentile": round(pct_val, 1) if pd.notna(pct_val) else None,
+        "level": pct_level,
         "pct_rank": pct_rank,
         "rank": z_rank,
         "total": len(intensity_series),
@@ -934,12 +952,15 @@ def get_evidence_for_cell_line(
             # Consensus value + discordance QC for this cell line
             row = signal.loc[ach_id]
             disc = row["discordance"]
+            pct_rna = round(float(consensus.rank(pct=True)[ach_id]) * 100, 1)
             gene_data["rna_consensus"] = {
                 "z": round(float(row["consensus"]), 2),
                 # where this line sits among all lines with RNA data for the gene:
                 # % of cell lines with lower expression (AZ: HIGH ~ over the
                 # 75th percentile, LOW ~ below the 25th)
-                "percentile": round(float(consensus.rank(pct=True)[ach_id]) * 100, 1),
+                "percentile": pct_rna,
+                # high / low / mid by the 75th / 25th percentile rule
+                "level": percentile_level(pct_rna),
                 "n_cell_lines": int(len(consensus)),
                 "discordance": round(float(disc), 2) if pd.notna(disc) else None,
                 "sources_used": int(row["coverage"]),

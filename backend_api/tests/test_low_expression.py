@@ -185,6 +185,8 @@ def test_results_show_tpm_and_category(low_data):
     by_id = {r["ach_id"]: r for r in run_ranking([LOW])}
     info = dict(by_id["C"]["expression"]["G1"])
     assert isinstance(info.pop("rna_value"), float)      # the RNA z of the chosen method, checked in test_ranking.py
+    assert isinstance(info.pop("percentile"), float)     # AZ: percentile among the lines with RNA data ...
+    assert info.pop("level") in ("high", "mid", "low")   # ... and high (> 75th) / low (< 25th) / mid
     assert info == {
         "category": "below_detection",
         "tpm": 0.03,

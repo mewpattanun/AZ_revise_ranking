@@ -3,8 +3,9 @@ HIGH genes and cell lines below 1 TPM (AZ request), synthetic data.
 
 - A HIGH gene that no cell line expresses (all below 1 TPM) cannot be ranked:
   it is left out of the score with a note; on its own there is nothing to rank.
-- exclude_below_1_high hides cell lines below 1 TPM for any HIGH gene: a hard
-  filter, always on in the website and the API default (AZ request).
+- exclude_below_1_high hides cell lines below 1 TPM in ALL the searched HIGH
+  genes (AZ: "if both genes are below 1"): a hard filter, always on in the
+  website and the API default.
 - One expressed line with no spread no longer ties with every other line: the
   z-score scale falls back to all cell lines (OR2Z1 / SHP77 case).
 """
@@ -118,9 +119,20 @@ def test_hide_below_1_does_not_touch_low_genes(fake_data):
     assert notes == []
 
 
-def test_hide_below_1_with_two_high_genes_needs_both_expressed(fake_data):
+def test_hide_below_1_with_two_high_genes_only_when_both_are_below_1(fake_data):
+    # AZ: "if both genes are below 1". C and D are below 1 TPM for G2 only:
+    # they stay (G1 expresses them), their score is just lowered by G2.
     _set(fake_data, "ENSG_G1", EXPRESSED)
-    _set(fake_data, "ENSG_G2", MIXED)                             # C, D below 1 TPM for G2
+    _set(fake_data, "ENSG_G2", MIXED)
+    notes = []
+    results = run_ranking([HIGH, HIGH2], exclude_below_1_high=True, notes_out=notes)
+    assert set(_order(results)) == {"A", "B", "C", "D"}
+    assert notes == []
+
+
+def test_hide_below_1_with_two_high_genes_drops_lines_below_1_in_both(fake_data):
+    _set(fake_data, "ENSG_G1", MIXED)                             # C, D below 1 TPM for G1
+    _set(fake_data, "ENSG_G2", MIXED)                             # and for G2
     notes = []
     assert set(_order(run_ranking([HIGH, HIGH2], exclude_below_1_high=True, notes_out=notes))) == {"A", "B"}
     assert notes == []

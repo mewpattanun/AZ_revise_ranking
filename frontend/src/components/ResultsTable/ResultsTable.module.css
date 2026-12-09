@@ -309,6 +309,12 @@
   min-width: 62px;
 }
 
+/* percentile among the cell lines with RNA data: high over the 75th, low below the 25th (AZ) */
+.exprPct {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .exprPill {
   display: inline-block;
   font-size: 10px;

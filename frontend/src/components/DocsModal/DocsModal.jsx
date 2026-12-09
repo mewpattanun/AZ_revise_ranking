@@ -240,13 +240,24 @@ function MethodsContent() {
       <p>
         <strong>HIGH genes and cell lines below 1 TPM.</strong> A cell line that does not
         express a gene you want HIGH is not a candidate, so cell lines below 1 TPM in
-        DepMap and HPA for any HIGH gene are always left out (a hard filter). This is
+        DepMap and HPA in <strong>all</strong> the searched HIGH genes are always left out (a hard
+        filter; with one HIGH gene, that gene). A line below 1 TPM in only one of several
+        HIGH genes stays, and its score is lowered by the geometric mean. This is
         the rule, so no note is shown for it. Lines without RNA data for the gene are kept. If <strong>no</strong> cell
         line expresses a HIGH gene (for example the olfactory receptor OR2Z1, below 1 TPM in
         every line but one), a note says it is not expressed; when no line at all reaches
         1 TPM, the gene is left out of the score (or, on its own, there is nothing to rank),
         unless the RNA weight is 0%, when its protein alone ranks the cell lines.
         LOW genes are not affected: for them, the lines below 1 TPM are the ones you want.
+      </p>
+      <p>
+        <strong>HIGH and LOW by percentile.</strong> For each gene, a cell line's percentile
+        among all cell lines with RNA data for that gene is shown in the results table and in the
+        detail panel. The badge in the detail panel says <em>over 75th</em> (high, over the 75th
+        percentile), <em>below 25th</em> (low, below the 25th percentile) or <em>25th–75th</em>
+        (in between), and a tick or cross says whether this matches the direction you searched.
+        This is shown as evidence and does not change the score, so a cell line can have a low
+        score and still be high by percentile (for example K562 for TAL1 and TAL2).
       </p>
       <p>
         For a LOW gene the category is applied first, then the score: the lowest number is
@@ -309,17 +320,21 @@ function MethodsContent() {
         0.800 either way, so the balanced one moves above.
       </p>
       <p>
-        If a cell line has no score for a gene, that gene is skipped for it (the other
-        weights are rescaled) and the cell line is marked with ⚠. The older summed RRF rule is
+        With several genes, a cell line is only ranked when it has data (RNA or protein)
+        for <strong>every</strong> searched gene: a cell line with data for one gene only
+        (for example just one protein value) would be scored on that gene alone, so it is
+        left out. A gene that has no data for any cell line is skipped for all of them and
+        marked with ⚠. The older summed RRF rule is
         still available for comparison (multi_gene_method = summed_rrf).
       </p>
 
       <h4>Step 5: Hard Filters</h4>
       <p>
         Mutation and fusion filters (include/exclude/ignore) are applied before
-        multi-gene fusion. They are offered for single-gene searches only: with
-        several genes it is not clear which gene the mutation should be in, so the
-        filters are hidden (and reset) when a second gene is added.
+        multi-gene fusion and work for every gene in the panel: a cell line counts as
+        mutated (or fused) when any of the searched genes is. Include keeps only those
+        cell lines, exclude removes them, and a cell line removed because of one gene
+        does not come back through another gene.
       </p>
 
       <h4>Step 6: Tissue-Match Soft Boost (Q6)</h4>
@@ -421,11 +436,11 @@ function AboutContent() {
         <tbody>
           <tr>
             <td><strong>Prab Wongsekleo</strong></td>
-            <td>Full-stack development, deployment (EC2/Nginx/CI), LLM chatbot integration</td>
+            <td>Full-stack development, deployment (EC2/Nginx/CI)</td>
           </tr>
           <tr>
             <td><strong>Nattawas</strong></td>
-            <td>LLM chatbot, biology questions drafting, data harmonisation</td>
+            <td>Biology questions drafting, data harmonisation</td>
           </tr>
           <tr>
             <td><strong>Victor</strong></td>

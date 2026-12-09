@@ -201,6 +201,25 @@
   white-space: nowrap;
 }
 
+.dirLevel {
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.dirLevelOk {
+  color: #2d6a4f;
+  font-weight: 600;
+}
+
+.dirLevelNo {
+  color: #b9770e;
+}
+
+.dirMid {
+  background: #eee;
+  color: #666;
+}
+
 .dirHigh {
   background: #e8f4e8;
   color: #2d6a4f;
