@@ -171,19 +171,3 @@
 .infoTable tr:last-child td {
   border-bottom: none;
 }
-
-/* ── Score colour indicators ── */
-.scoreHigh {
-  color: #2f9e6f;
-  font-weight: 600;
-}
-
-.scoreMid {
-  color: #f0b429;
-  font-weight: 600;
-}
-
-.scoreLow {
-  color: #e05a4d;
-  font-weight: 600;
-}

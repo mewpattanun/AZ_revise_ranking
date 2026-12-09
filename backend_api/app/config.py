@@ -43,7 +43,7 @@ RRF_K = 60
 
 # Echoed in every /api/rank response so exported results can be traced back
 # to the scoring method that produced them. Bump when scoring changes.
-SCORING_VERSION = "3.0.0.dev3"
+SCORING_VERSION = "3.2.0"
 
 # ── Low-expression mode (AZ priority 5) ──────────────────────
 # Each cell line gets an expression category from its raw TPM. The category is
