@@ -5,6 +5,20 @@ import { LOW_EXPRESSION_MODES } from "../../expression";
 
 const MODE_OPTIONS = ["ignore", "include", "exclude"];
 
+// Tooltip for each Ignore / Include / Exclude button.
+const MODE_HELP = {
+  mutation: {
+    ignore: "Do not use mutation status.",
+    include: "Keep only cell lines with a mutation in the searched gene.",
+    exclude: "Remove cell lines with a mutation in the searched gene.",
+  },
+  fusion: {
+    ignore: "Do not use fusion status.",
+    include: "Keep only cell lines with a fusion involving the searched gene.",
+    exclude: "Remove cell lines with a fusion involving the searched gene.",
+  },
+};
+
 const DATA_SOURCES = [
   { key: "depmap", label: "DepMap" },
   { key: "hpa", label: "HPA" },
@@ -309,6 +323,13 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, mul
             ) : (
             <>
 
+            {/* What the three buttons mean (same for Mutation and Fusion) */}
+            <div className={styles.modeHelp}>
+              <div><strong>Ignore</strong>: do not use the filter.</div>
+              <div><strong>Include</strong>: keep only cell lines that have it.</div>
+              <div><strong>Exclude</strong>: remove cell lines that have it.</div>
+            </div>
+
             {/* Mutation mode */}
             <div className={styles.field}>
               <label className={styles.label}>Mutation</label>
@@ -319,6 +340,7 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, mul
                     className={`${styles.modeBtn} ${
                       filters.mutation_mode === m ? styles[`mode_${m}`] : ""
                     }`}
+                    title={MODE_HELP.mutation[m]}
                     onClick={() => set("mutation_mode", m)}
                   >
                     {m.charAt(0).toUpperCase() + m.slice(1)}
@@ -347,6 +369,7 @@ export default function FilterPanel({ filters, onChange, hasLowGene = false, mul
                     className={`${styles.modeBtn} ${
                       filters.fusion_mode === m ? styles[`mode_${m}`] : ""
                     }`}
+                    title={MODE_HELP.fusion[m]}
                     onClick={() => set("fusion_mode", m)}
                   >
                     {m.charAt(0).toUpperCase() + m.slice(1)}

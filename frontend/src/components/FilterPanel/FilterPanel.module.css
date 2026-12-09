@@ -38,6 +38,17 @@
   display: block;
 }
 
+/* Short legend for the Ignore / Include / Exclude buttons */
+.modeHelp {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--clr-text-secondary);
+  margin-top: -4px;
+}
+
 /* ── Scoring + genomic options, below the tissue filters ─── */
 
 .moreFilters {
