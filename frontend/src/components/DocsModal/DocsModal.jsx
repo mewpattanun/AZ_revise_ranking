@@ -362,6 +362,36 @@ function MethodsContent() {
         the score.
       </p>
       <p>
+        <strong>Robust z-score.</strong> For one gene in one source, the robust z of a cell
+        line is:
+      </p>
+      <code className={styles.formula}>
+        robust z = (x − median) / (1.4826 × MAD)
+        <br />
+        MAD = median( | x<sub>i</sub> − median | )
+      </code>
+      <p>
+        x is the cell line's TPM, and the median and MAD (median absolute deviation) are
+        taken over the cell lines that express the gene (1 TPM or more) in that source.
+        The median and MAD are not pulled by a few extreme cell lines, as the mean and
+        standard deviation are. The factor 1.4826 puts the MAD on the same scale as a
+        standard deviation (for normally distributed data), so z is roughly "how many
+        standard deviations above the typical expressed level". The two sources are then
+        averaged, and the score is the compressed and scaled consensus:
+      </p>
+      <code className={styles.formula}>
+        RNA z = mean( z<sub>DepMap</sub>, z<sub>HPA</sub> )
+        <br />
+        RNA score = ( asinh(RNA z) − min ) / ( max − min )
+      </code>
+      <p>
+        min and max are the lowest and highest asinh(RNA z) over the cell lines with data
+        for the gene. Example: median 10 TPM and MAD 4 TPM give a scale of 1.4826 × 4 = 5.93.
+        A cell line at 40 TPM has z = (40 − 10) / 5.93 = 5.1 and asinh(z) = 2.3; a cell
+        line at 400 TPM has z = 65.8 and asinh(z) = 4.9. Ten times the TPM gives about twice
+        the value, so the very high line still ranks first but does not squash the others.
+      </p>
+      <p>
         The expression score comes from the <strong>size</strong> of the consensus robust z,
         not from its rank: z is compressed with asinh (so one extreme cell line does not
         squash all the others) and scaled to 0–1. A cell line far above the rest
@@ -379,10 +409,7 @@ function MethodsContent() {
         get a z below the expressed ones. If MAD is 0 for a gene in a source (most cell
         lines at or above 1 TPM share the same value), the standard deviation is used
         instead and the cell line is flagged
-        with ⚠ in the results table and the detail panel. The older rank-based methods
-        (Z-Score / Percentile → RRF, and log2(TPM + 1) or the standard z-score for RNA) are
-        no longer offered in the website; they can still be chosen through the API
-        (scoring_method, rna_method) for comparison.
+        with ⚠ in the results table and the detail panel.
       </p>
 
       <h4>Step 1b: Expression Categories and Low Expression</h4>
@@ -442,12 +469,11 @@ function MethodsContent() {
 
       <h4>Step 2: Protein Scoring</h4>
       <p>
-        Protein is scored the same way as RNA: a gene-wise robust z-score of the
-        protein intensities across cell lines (median and MAD), compressed with asinh
-        and scaled to 0–1, so a cell line with much higher protein than the rest scores
-        clearly higher. If MAD is 0 the standard deviation is used and the cell line is
-        flagged with ⚠. (The older API methods still score protein with Z-Score +
-        Percentile → RRF.)
+        Protein is scored the same way as RNA: the robust z-score above, with x = the
+        protein intensity and the median and MAD over all cell lines with protein data for
+        the gene, then asinh and scaled to 0–1, so a cell line with much higher protein than
+        the rest scores clearly higher. If MAD is 0 the standard deviation is used and the
+        cell line is flagged with ⚠.
       </p>
 
       <h4>Step 3: RNA + Protein Combination</h4>
@@ -488,8 +514,7 @@ function MethodsContent() {
         for <strong>every</strong> searched gene: a cell line with data for one gene only
         (for example just one protein value) would be scored on that gene alone, so it is
         left out. A gene that has no data for any cell line is skipped for all of them and
-        marked with ⚠. The older summed RRF rule is
-        still available through the API for comparison (multi_gene_method = summed_rrf).
+        marked with ⚠.
       </p>
 
       <h4>Step 5: Hard Filters</h4>
@@ -581,21 +606,6 @@ function MethodsContent() {
         alternatives from related models.
       </p>
 
-      <h4>Reciprocal Rank Fusion (RRF, older methods)</h4>
-      <p>
-        The website no longer uses RRF; it is kept in the API for the older methods.
-        RRF is a rank aggregation method from information retrieval
-        (Cormack, Clarke &amp; Büttcher, 2009). For each item, the RRF score is:
-      </p>
-      <code className={styles.formula}>
-        score = Σ 1 / (k + rank_i)
-      </code>
-      <p>
-        The parameter k=60 controls how much weight is given to top-ranked items.
-        Being near the top of a ranking contributes far more than being in the middle or
-        bottom, but the size of the difference in expression is lost, which is why the
-        website now scores by the size of the robust z (Step 1).
-      </p>
     </div>
   );
 }
