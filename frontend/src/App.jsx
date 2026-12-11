@@ -67,6 +67,7 @@ export default function App() {
   const [showCompare, setShowCompare] = useState(false);
   const [docsTab, setDocsTab] = useState(null); // null = closed, "docs" | "sources" | "methods"
   const [showSensitivity, setShowSensitivity] = useState(false);
+  const [sensitivityNotice, setSensitivityNotice] = useState(null);
 
   /* Gene management */
   const addGene = useCallback((gene) => {
@@ -125,6 +126,32 @@ export default function App() {
     delete apiParams.driver_only;
     return apiParams;
   }
+
+  /* Sensitivity needs a finished search. Before that, the button explains why. */
+  const sensitivityReady = !!sensitivity || sensitivityLoading;
+
+  function handleSensitivityClick() {
+    if (sensitivityReady) {
+      setSensitivityNotice(null);
+      setShowSensitivity(true);
+    } else if (genes.length === 0) {
+      setSensitivityNotice("Add a gene first, then click Find Cell Lines. Sensitivity opens after a search.");
+    } else if (!results) {
+      setSensitivityNotice("Click Find Cell Lines first. Sensitivity opens after a search.");
+    } else {
+      setSensitivityNotice("Sensitivity is not available for this search. Try searching again.");
+    }
+  }
+
+  // The notice goes away by itself, and when Sensitivity becomes available.
+  useEffect(() => {
+    if (!sensitivityNotice) return;
+    const t = setTimeout(() => setSensitivityNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [sensitivityNotice]);
+  useEffect(() => {
+    if (sensitivityReady) setSensitivityNotice(null);
+  }, [sensitivityReady]);
 
   /* Run ranking */
   async function handleSearch() {
@@ -247,14 +274,21 @@ export default function App() {
           <button className={styles.headerLink} onClick={() => setDocsTab("docs")}>Documentation</button>
           <button className={styles.headerLink} onClick={() => setDocsTab("sources")}>Data Sources</button>
           <button className={styles.headerLink} onClick={() => setDocsTab("methods")}>Methods</button>
-          <button
-            className={styles.headerLink}
-            onClick={() => setShowSensitivity(true)}
-            disabled={!sensitivity && !sensitivityLoading}
-            title="Weight sensitivity analysis — run a search first"
-          >
-            Sensitivity
-          </button>
+          <span className={styles.sensWrap}>
+            <button
+              className={`${styles.headerLink} ${sensitivityReady ? "" : styles.headerLinkOff}`}
+              onClick={handleSensitivityClick}
+              aria-disabled={!sensitivityReady}
+              title="Weight sensitivity analysis"
+            >
+              Sensitivity
+            </button>
+            {sensitivityNotice && (
+              <div className={styles.sensNotice} role="status">
+                {sensitivityNotice}
+              </div>
+            )}
+          </span>
         </div>
       </header>
 
