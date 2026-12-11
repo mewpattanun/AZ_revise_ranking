@@ -103,6 +103,13 @@
   margin: 20px 0 8px;
 }
 
+.content h5 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #444;
+  margin: 14px 0 6px;
+}
+
 .content p {
   font-size: 13px;
   color: #555;

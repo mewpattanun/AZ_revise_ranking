@@ -50,39 +50,55 @@ function DocsContent() {
     <div className={styles.content}>
       <h3>Getting Started</h3>
       <p>
-        CellLineFinder helps researchers choose cancer cell lines for an experiment.
-        You enter one or more genes and say whether you want each one HIGH or LOW;
-        the site ranks the cell lines by RNA expression and protein abundance, and
-        shows the evidence behind every rank (per-source TPM, percentile, protein,
-        GEO studies, mutations and fusions).
+        CellLineFinder is a data-integration tool designed to support evidence-based cell
+        line selection by combining complementary information from the DepMap portal (<a href="https://depmap.org/" target="_blank" rel="noreferrer">https://depmap.org/</a>),
+        the Human Protein Atlas (<a href="https://www.proteinatlas.org/" target="_blank" rel="noreferrer">https://www.proteinatlas.org/</a>), NCBI Gene Expression
+        Omnibus (<a href="https://www.ncbi.nlm.nih.gov/geo/" target="_blank" rel="noreferrer">https://www.ncbi.nlm.nih.gov/geo/</a>) and Cellosaurus (<a href="https://www.cellosaurus.org/" target="_blank" rel="noreferrer">https://www.cellosaurus.org/</a>). Users can
+        specify one or more genes of interest and indicate whether high or low expression is
+        desired. CellLineFinder then integrates multiple layers of molecular evidence to
+        identify and rank the cell lines that best match the specified experimental
+        requirements. Transcriptomic and proteomic evidence is integrated into a composite
+        score used to rank candidate cell lines, while genomic information can be used to
+        exclude cell lines harbouring mutations or gene fusion events affecting the genes of
+        interest. By combining these complementary data layers, CellLineFinder provides a
+        systematic framework for prioritising cell lines that are most appropriate for a
+        given experimental objective.
       </p>
 
       <h4>How to Search</h4>
       <ol>
         <li>
-          <strong>Add target genes</strong>: type a HUGO gene symbol (e.g. EGFR, TAL1),
-          choose HIGH (rank cell lines with high expression first) or LOW (low expression
-          first) and click Add. Add more genes to search a panel.
+          Enter the official HUGO gene symbol from <a href="https://www.genenames.org/" target="_blank" rel="noreferrer">https://www.genenames.org/</a> in the
+          search bar and choose HIGH (rank cell lines with high expression first) or LOW (low
+          expression first), then click Add. Add more genes to search a panel.
         </li>
         <li>
-          <strong>Set the filters</strong> (all optional, see the table below).
+          <strong>Configure filters</strong>: You can optionally filter the cell lines by
+          disease, lineage, subtype, mutation/fusion status (further information in the table
+          below). You can also set the RNA/Protein weights to adjust the relative contribution
+          of transcriptomic and proteomic evidence to the integrated score. The default
+          weighting is 70:30 (further information in Methods, Step 3).
         </li>
         <li>
-          <strong>Find Cell Lines</strong>: runs the ranking. Results are sorted by score,
-          best match first. If you change a filter afterwards, click <em>Refresh</em> to
-          update the results.
+          <strong>Find Cell Lines</strong>: Runs the ranking. Results are sorted by score, best
+          match first. If you change a filter afterwards, click <em>Refresh</em> to update the
+          results. The top 20 candidate cell lines are shown by default (adjustable from 5 to
+          50 with <em>Show top N results</em>), ranked using an integrated score derived from
+          transcriptomic and proteomic evidence. Expression values are transformed using
+          robust z-scores based on the median and median absolute deviation (MAD), compressed
+          using an asinh transformation, and scaled to a 0–1 range.
         </li>
         <li>
-          <strong>Explore details</strong>: click a row to open the detail panel with the
+          <strong>Explore details</strong>: Click a row to open the detail panel with the
           evidence for each gene (see below).
         </li>
         <li>
-          <strong>Compare</strong>: tick 2 or more cell lines and click{" "}
+          <strong>Compare</strong>: Tick 2 or more cell lines and click{" "}
           <em>Compare Selected</em> to see them side by side.
         </li>
         <li>
-          <strong>Export CSV</strong>: downloads the results shown, with the TPM per source,
-          percentile and level of every gene, so you can keep or share the list.
+          <strong>Export CSV</strong>: Downloads the results shown, with the TPM values per
+          each source, percentile and level of every gene, so you can keep or share the list.
         </li>
       </ol>
 
@@ -117,7 +133,7 @@ function DocsContent() {
           </tr>
           <tr>
             <td><strong>Require protein evidence</strong></td>
-            <td>Only cell lines with protein data for every searched gene.</td>
+            <td>Only cell lines with protein data for all genes of interest.</td>
           </tr>
           <tr>
             <td><strong>Mutation / Fusion</strong></td>
@@ -205,7 +221,7 @@ function DocsContent() {
       <p>
         Because of the geometric mean, multi-gene scores are usually lower than one-gene
         scores. For example, for TAL1 + TAL2 the top cell line (F36P) scores 0.57 and K562,
-        over the 75th percentile for both genes, scores 0.31 at rank 3. Judge the expression by the percentile and TPM, and
+        over the 75th percentile for both genes, scores 0.31 at rank 3. Judge the expression by the percentile and TPM and
         use the score to compare cell lines within the same search.
       </p>
     </div>
@@ -348,7 +364,8 @@ function MethodsContent() {
     <div className={styles.content}>
       <h3>Ranking Methodology</h3>
 
-      <h4>Step 1: Per-Gene Expression Scoring</h4>
+      <h4>Step 1a: Per-Gene Expression Scoring</h4>
+      <h5>RNA Consensus Scoring</h5>
       <p>
         DepMap and HPA derive from the same underlying data, so they are not
         treated as independent evidence. Each source is standardised separately
@@ -388,6 +405,7 @@ function MethodsContent() {
         line at 400 TPM has z = 65.8 and asinh(z) = 4.9. Ten times the TPM gives about twice
         the value, so the very high line still ranks first but does not squash the others.
       </p>
+      <h5>Expression Score Calculation</h5>
       <p>
         The expression score comes from the <strong>size</strong> of the consensus robust z,
         not from its rank: z is compressed with asinh (so one extreme cell line does not
@@ -402,10 +420,10 @@ function MethodsContent() {
         (the same "gene is off" cutoff as the expression categories), so tiny values such as
         0.01 in DepMap and the 0.1 steps in HPA do not set the scale: both sources give
         similar z-scores for the same cell line. The z-score itself still uses the real
-        value of every cell line, so the order of cell lines is unchanged and the off lines
+        value of every cell line, so the order of cell lines is unchanged, and the off lines
         get a z below the expressed ones. If MAD is 0 for a gene in a source (most cell
         lines at or above 1 TPM share the same value), the standard deviation is used
-        instead and the cell line is flagged
+        instead, and the cell line is flagged
         with ⚠ in the results table and the detail panel.
       </p>
 
@@ -428,20 +446,20 @@ function MethodsContent() {
         <strong>HIGH genes and cell lines below 1 TPM.</strong> A cell line that does not
         express a gene you want HIGH is not a candidate, so cell lines below 1 TPM in
         DepMap and HPA in <strong>all</strong> the searched HIGH genes are always left out (a hard
-        filter; with one HIGH gene, that gene). A line below 1 TPM in only one of several
-        HIGH genes stays, and its score is lowered by the geometric mean. This is
-        the rule, so no note is shown for it. Lines without RNA data for the gene are kept. If <strong>no</strong> cell
-        line expresses a HIGH gene (for example the olfactory receptor OR2Z1, below 1 TPM in
-        every line but one), a note says it is not expressed; when no line at all reaches
-        1 TPM, the gene is left out of the score (or, on its own, there is nothing to rank),
-        unless the RNA weight is 0% (API only), when its protein alone ranks the cell lines.
-        LOW genes are not affected: for them, the lines below 1 TPM are the ones you want.
+        filter; with one HIGH gene, that gene). A cell line with expression below 1 TPM in
+        only one of several HIGH genes is not filtered, but its score is lowered by the
+        geometric mean. Lines without RNA data for the gene are kept. If <strong>no</strong>{" "}
+        cell line expresses a HIGH gene (for example the olfactory receptor OR2Z1, below 1 TPM
+        in every line but one), a note says it is not expressed. When no cell line at all
+        reaches 1 TPM, the gene is left out of the score (or, on its own, there is nothing to
+        rank), unless the RNA weight is 0% (API only), in which case its protein alone ranks
+        the cell lines.
       </p>
       <p>
         <strong>HIGH and LOW by percentile.</strong> For each gene, a cell line's percentile
         among all cell lines with RNA data for that gene is shown in the results table and in the
         detail panel. The badge in the detail panel says <em>over 75th</em> (high, over the 75th
-        percentile), <em>below 25th</em> (low, below the 25th percentile) or <em>25th–75th</em>
+        percentile), <em>below 25th</em> (low, below the 25th percentile) or <em>25th–75th</em>{" "}
         (in between), and a tick or cross says whether this matches the direction you searched.
         This is shown as evidence and does not change the score, so a cell line can have a low
         score and still be high by percentile (for example K562 for TAL1 and TAL2).
@@ -514,7 +532,7 @@ function MethodsContent() {
         marked with ⚠.
       </p>
 
-      <h4>Step 5: Hard Filters</h4>
+      <h4>Step 5: Genomic Filters</h4>
       <p>
         Mutation and fusion filters (include/exclude/ignore) are for one-gene searches: in
         the website they are hidden when you search 2 or more genes. Include keeps only the
@@ -530,16 +548,7 @@ function MethodsContent() {
         data for every searched gene).
       </p>
 
-      <h4>Step 6: Tissue-Match Soft Boost (Q6)</h4>
-      <p>
-        In Boost mode, with a target disease, lineage or subtype, a Q6 score (0–1) says
-        how well each cell line matches the target tissue. The score is multiplied by
-        (0.7 + 0.3 × q6_score): a full match keeps its score and a cell line with no match
-        loses up to 30%, so the tissue moves matching lines up without overriding the
-        expression ranking.
-      </p>
-
-      <h4>Step 7: GEO Support</h4>
+      <h4>Step 6: GEO Support</h4>
       <p>
         GEO is not used in the score or the rank. It is only shown in the detail panel
         as extra evidence. GEO samples come from different studies, so each study is
