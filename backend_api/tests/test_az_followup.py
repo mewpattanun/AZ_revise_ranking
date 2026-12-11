@@ -19,6 +19,18 @@ HIGH = {"hugo": "G1", "ensembl_id": "ENSG_G1", "direction": "high", "weight": 1.
 HIGH2 = {"hugo": "G2", "ensembl_id": "ENSG_G2", "direction": "high", "weight": 1.0}
 
 
+def test_rank_request_allows_at_most_four_genes():
+    from pydantic import ValidationError
+
+    from app.models import MAX_GENES, RankRequest
+
+    assert MAX_GENES == 4
+    four = RankRequest(genes=[{"hugo": g} for g in ["A", "B", "C", "D"]])
+    assert len(four.genes) == 4
+    with pytest.raises(ValidationError):
+        RankRequest(genes=[{"hugo": g} for g in ["A", "B", "C", "D", "E"]])
+
+
 def _order(results):
     return [r["ach_id"] for r in results]
 

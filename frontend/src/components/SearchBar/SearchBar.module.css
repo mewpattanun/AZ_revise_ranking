@@ -216,3 +216,16 @@
     flex: 1;
   }
 }
+
+.input:disabled,
+.addBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.limitNote {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8a5a00;
+}

@@ -145,6 +145,12 @@ def test_protein_100_percent_has_no_rna_only_lines(client):
     assert "HSC1" not in names and "A431" not in names
 
 
+def test_more_than_four_genes_returns_422(client):
+    genes = [{"hugo": g} for g in ["EGFR", "ERBB2", "TAL1", "TAL2", "MYC"]]
+    assert client.post("/api/rank", json={"genes": genes}).status_code == 422
+    assert client.post("/api/rank", json={"genes": genes[:4]}).status_code == 200
+
+
 def test_both_weights_zero_returns_422(client):
     res = client.post("/api/rank", json={"genes": [{"hugo": "EGFR"}], "w_rna": 0, "w_protein": 0})
     assert res.status_code == 422

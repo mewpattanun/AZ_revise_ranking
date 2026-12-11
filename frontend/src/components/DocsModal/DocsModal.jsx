@@ -211,6 +211,7 @@ function DocsContent() {
 
       <h4>Multi-Gene Search</h4>
       <p>
+        You can search up to 4 genes at a time.
         Every cell line gets a 0 to 1 score for each gene (for a LOW gene the score is
         flipped, so higher is always better) and the gene scores are combined with a
         weighted geometric mean, so one gene that fails pulls the overall score down. A cell

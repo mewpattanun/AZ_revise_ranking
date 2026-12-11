@@ -7,6 +7,10 @@ from pydantic import BaseModel, Field, model_validator
 
 # ── Request models ────────────────────────────────────────────
 
+# Most genes one search can have (the website and the API both enforce it).
+MAX_GENES = 4
+
+
 class GeneTarget(BaseModel):
     hugo: str = Field(..., description="HUGO gene symbol, e.g. EGFR")
     direction: str = Field("high", pattern="^(high|low)$", description="high = want high expression, low = want low")
@@ -14,7 +18,12 @@ class GeneTarget(BaseModel):
 
 
 class RankRequest(BaseModel):
-    genes: list[GeneTarget] = Field(..., min_length=1, description="Target genes with direction")
+    genes: list[GeneTarget] = Field(
+        ...,
+        min_length=1,
+        max_length=MAX_GENES,
+        description=f"Target genes with direction (1 to {MAX_GENES} genes)",
+    )
     w_rna: float = Field(0.7, ge=0.0, le=1.0, description="Weight for RNA expression")
     w_protein: float = Field(0.3, ge=0.0, le=1.0, description="Weight for protein")
     mutation_mode: str = Field("ignore", pattern="^(include|exclude|ignore)$")

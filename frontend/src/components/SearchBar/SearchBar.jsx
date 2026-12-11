@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { searchGenes } from "../../api";
+import { MAX_GENES } from "../../limits";
 import styles from "./SearchBar.module.css";
 
 export default function SearchBar({ genes, onAddGene, onRemoveGene }) {
@@ -10,6 +11,7 @@ export default function SearchBar({ genes, onAddGene, onRemoveGene }) {
   const [highlightIdx, setHighlightIdx] = useState(-1);
   const inputRef = useRef(null);
   const debounceRef = useRef(null);
+  const full = genes.length >= MAX_GENES;
 
   /* Debounced autocomplete */
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function SearchBar({ genes, onAddGene, onRemoveGene }) {
   }, []);
 
   function addGene(hugo) {
-    if (!hugo) return;
+    if (!hugo || full) return;
     const exists = genes.some((g) => g.hugo.toUpperCase() === hugo.toUpperCase());
     if (exists) return;
     onAddGene({ hugo: hugo.toUpperCase(), direction });
@@ -79,7 +81,7 @@ export default function SearchBar({ genes, onAddGene, onRemoveGene }) {
 
   return (
     <div className={styles.wrapper}>
-      <label className={styles.label}>Target Genes</label>
+      <label className={styles.label}>Target Genes ({genes.length}/{MAX_GENES})</label>
 
       {/* Gene tags */}
       {genes.length > 0 && (
@@ -106,7 +108,8 @@ export default function SearchBar({ genes, onAddGene, onRemoveGene }) {
             ref={inputRef}
             type="text"
             className={styles.input}
-            placeholder="Search gene symbol (e.g. EGFR)"
+            placeholder={full ? `Maximum ${MAX_GENES} genes` : "Search gene symbol (e.g. EGFR)"}
+            disabled={full}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -149,10 +152,19 @@ export default function SearchBar({ genes, onAddGene, onRemoveGene }) {
           </button>
         </div>
 
-        <button className={styles.addBtn} onClick={() => query.trim() && addGene(query.trim())}>
+        <button
+          className={styles.addBtn}
+          disabled={full}
+          onClick={() => query.trim() && addGene(query.trim())}
+        >
           Add
         </button>
       </div>
+      {full && (
+        <div className={styles.limitNote}>
+          You can search up to {MAX_GENES} genes at a time. Remove one to add another.
+        </div>
+      )}
       <div style={{ fontSize: "11px", color: "#888", marginTop: "4px", lineHeight: "1.6" }}>
         <div>HIGH = prefer cell lines with high expression</div>
         <div>LOW = prefer cell lines with low expression</div>

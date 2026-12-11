@@ -8,6 +8,7 @@ import DocsModal from "./components/DocsModal/DocsModal.jsx";
 import { methodLabel as rnaMethodLabel } from "./compareMethods";
 import SensitivityModal from "./components/SensitivityModal/SensitivityModal.jsx";
 import { rankCellLines, getSensitivity } from "./api";
+import { MAX_GENES } from "./limits";
 import { exportResultsCsv } from "./exportCsv";
 import { VERSION_LABEL, GIT_COMMIT, BUILD_DATE } from "./version";
 import styles from "./App.module.css";
@@ -69,7 +70,7 @@ export default function App() {
 
   /* Gene management */
   const addGene = useCallback((gene) => {
-    setGenes((prev) => [...prev, gene]);
+    setGenes((prev) => (prev.length >= MAX_GENES ? prev : [...prev, gene]));
   }, []);
 
   // Mutation/fusion filters are for single-gene searches only: the panel hides
