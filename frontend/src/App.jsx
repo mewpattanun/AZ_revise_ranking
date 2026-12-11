@@ -64,7 +64,7 @@ export default function App() {
   const [selected, setSelected] = useState([]);
   const [detailId, setDetailId] = useState(null);
   const [showCompare, setShowCompare] = useState(false);
-  const [docsTab, setDocsTab] = useState(null); // null = closed, "docs" | "sources" | "methods" | "about"
+  const [docsTab, setDocsTab] = useState(null); // null = closed, "docs" | "sources" | "methods"
   const [showSensitivity, setShowSensitivity] = useState(false);
 
   /* Gene management */
@@ -243,6 +243,9 @@ export default function App() {
           </span>
         </div>
         <div className={styles.headerRight}>
+          <button className={styles.headerLink} onClick={() => setDocsTab("docs")}>Documentation</button>
+          <button className={styles.headerLink} onClick={() => setDocsTab("sources")}>Data Sources</button>
+          <button className={styles.headerLink} onClick={() => setDocsTab("methods")}>Methods</button>
           <button
             className={styles.headerLink}
             onClick={() => setShowSensitivity(true)}
@@ -251,10 +254,6 @@ export default function App() {
           >
             Sensitivity
           </button>
-          <button className={styles.headerLink} onClick={() => setDocsTab("docs")}>Documentation</button>
-          <button className={styles.headerLink} onClick={() => setDocsTab("sources")}>Data Sources</button>
-          <button className={styles.headerLink} onClick={() => setDocsTab("methods")}>Methods</button>
-          <button className={styles.headerLink} onClick={() => setDocsTab("about")}>About</button>
         </div>
       </header>
 

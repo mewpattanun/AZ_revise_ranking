@@ -1,12 +1,10 @@
 import { useState } from "react";
 import styles from "./DocsModal.module.css";
-import { VERSION_LABEL } from "../../version";
 
 const TABS = [
   { key: "docs", label: "Documentation" },
   { key: "sources", label: "Data Sources" },
   { key: "methods", label: "Methods" },
-  { key: "about", label: "About" },
 ];
 
 export default function DocsModal({ initialTab = "docs", onClose }) {
@@ -39,7 +37,6 @@ export default function DocsModal({ initialTab = "docs", onClose }) {
           {tab === "docs" && <DocsContent />}
           {tab === "sources" && <SourcesContent />}
           {tab === "methods" && <MethodsContent />}
-          {tab === "about" && <AboutContent />}
         </div>
       </div>
     </div>
@@ -606,78 +603,6 @@ function MethodsContent() {
         alternatives from related models.
       </p>
 
-    </div>
-  );
-}
-
-function AboutContent() {
-  return (
-    <div className={styles.content}>
-      <h3>About CellLineFinder</h3>
-      <p>
-        CellLineFinder {VERSION_LABEL} is a multi-omics cell line recommendation platform
-        developed as a collaborative project between the University of Bristol
-        and AstraZeneca. The platform helps cancer researchers identify the most
-        appropriate cell lines for their experimental needs by integrating and
-        ranking data across multiple omics layers.
-      </p>
-      <p>
-        Version 3 was revised with feedback from AstraZeneca: the score now uses the size
-        of the expression (robust z) instead of ranks, LOW genes are classified by TPM before
-        ranking, multi-gene searches use a geometric mean and need data for every gene,
-        cell lines below 1 TPM in the HIGH genes are left out, and the evidence (percentile,
-        protein per gene, GEO studies, Cellosaurus links) is shown for every cell line.
-      </p>
-
-      <h4>Team — Group 34</h4>
-      <table className={styles.infoTable}>
-        <thead>
-          <tr><th>Member</th><th>Contributions</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Prab Wongsekleo</strong></td>
-            <td>Full-stack development, deployment (EC2/Nginx/CI)</td>
-          </tr>
-          <tr>
-            <td><strong>Nattawas Prakinkij</strong></td>
-            <td>Biology questions drafting, data harmonisation</td>
-          </tr>
-          <tr>
-            <td><strong>Victor Oluwabiyi</strong></td>
-            <td>Data cleaning, similarity scoring, supervisor communication</td>
-          </tr>
-          <tr>
-            <td><strong>Mew Yongvibulsiri</strong></td>
-            <td>Base ranking algorithm, project leadership, project management</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <h4>Supervisor</h4>
-      <p>Daniel D'Andrea</p>
-
-      <h4>Technology Stack</h4>
-      <ul>
-        <li><strong>Backend:</strong> Python, FastAPI, DuckDB, Parquet, pandas</li>
-        <li><strong>Frontend:</strong> React, Vite</li>
-        <li><strong>Deployment:</strong> AWS EC2, Nginx, systemd, Certbot (HTTPS), GitHub Actions CI/CD</li>
-      </ul>
-
-      <h4>Academic Context</h4>
-      <p>
-        MSc dissertation project (SEMTM0044, Team 34), University of Bristol, 2025–2026.
-        Developed in collaboration with AstraZeneca to address the challenge
-        of selecting appropriate cancer cell lines from thousands of candidates
-        across multiple data modalities.
-      </p>
-
-      <h4>Data and Licences</h4>
-      <p>
-        The data come from DepMap, the Human Protein Atlas, NCBI GEO and Cellosaurus (see
-        Data Sources); please cite the original sources when you use them. CellLineFinder is a
-        research tool: check the evidence before choosing a cell line for an experiment.
-      </p>
     </div>
   );
 }
